@@ -1,0 +1,16 @@
+# Song data, exports and settings from OpenLP. Never commit.
+*.sqlite
+*.osz
+*.osj
+*.zip
+*.conf
+*[Bb][Cc][Kk][Pp]*
+*[Bb]ackup*
+.env*
+*token*
+
+.DS_Store
+__pycache__/
+*.pyc
+/local/
+/dist/
