@@ -20,6 +20,7 @@ class Row:
     item: Optional[AgendaItem] = None
     match: Optional[Match] = None
     file: Optional[AttachedFile] = None
+    shows_title: bool = False  # for text items, which are otherwise an empty slide
 
 
 def file_type(file):
@@ -57,7 +58,7 @@ def make_plan(items, files, pool, marker, choices):
                     match = Match(MATCHED, known[0], match.candidates, 'Same choice as last time')
             rows.append(Row(SONG, item.title, match.status in (MATCHED, CHOOSE), item, match))
         else:
-            rows.append(Row(HEADER if item.kind == HEADER else TEXT, item.title, False, item))
+            rows.append(Row(HEADER if item.kind == HEADER else TEXT, item.title, bool(item.title), item))
     # An attached PDF is often a song sheet or a rota, so only PowerPoint files are ticked from the start.
     presentations = [Row(PRESENTATION, file.name, file_type(file) in POWERPOINT_TYPES, file=file)
                      for file in files if file_type(file) in PRESENTATION_TYPES]

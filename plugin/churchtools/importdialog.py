@@ -261,8 +261,8 @@ class ImportDialog(QtWidgets.QDialog):
                 target = row.match.song.title
         elif row.kind == PRESENTATION:
             target = 'Presentation (PDF)'
-        else:
-            target = 'Text slide' if row.title else ''
+        elif row.title:
+            self.table.setCellWidget(number, 2, self._slide_box(row))
         self.table.setItem(number, 2, QtWidgets.QTableWidgetItem(target))
         self.table.setItem(number, 3, QtWidgets.QTableWidgetItem(note))
 
@@ -279,12 +279,22 @@ class ImportDialog(QtWidgets.QDialog):
             box.setCurrentIndex(box.findData(row.match.song.id))
         return box
 
+    @staticmethod
+    def _slide_box(row):
+        box = QtWidgets.QComboBox()
+        box.addItem('Empty slide', False)
+        box.addItem('Slide with this text', True)
+        box.setCurrentIndex(int(row.shows_title))
+        return box
+
     def read_table(self):
         """Take over what the operator ticked and chose."""
         for number, row in enumerate(self.rows):
             row.ticked = self.table.item(number, 0).checkState() == QtCore.Qt.Checked
             box = self.table.cellWidget(number, 2)
-            if box:
+            if box and row.kind != SONG:
+                row.shows_title = box.currentData()
+            elif box:
                 chosen = box.currentData()
                 row.match = type(row.match)(
                     MATCHED if chosen else CHOOSE, next((s for s in row.match.candidates if s.id == chosen), None),
@@ -369,7 +379,7 @@ class ImportDialog(QtWidgets.QDialog):
             return service.add_song(row.match.song.id)
         if row.kind == PRESENTATION:
             return service.add_presentation(ready[row.file.id])
-        return service.add_text(row.title)
+        return service.add_text(row.title) if row.shows_title else service.add_placeholder(row.title)
 
     # Background work
 

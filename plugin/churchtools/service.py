@@ -6,6 +6,7 @@ from PyQt5 import QtCore, QtWidgets
 from openlp.core.common.enum import PluginStatus
 from openlp.core.common.registry import Registry
 from openlp.core.lib import ServiceItemContext
+from openlp.core.lib.serviceitem import ItemCapabilities, ServiceItem
 
 from .matching import Song
 
@@ -43,6 +44,24 @@ def add_song(song_id):
     if not plugin or not plugin.manager.get_object(OpenLPSong, song_id):
         return False
     return _add(plugin.media_item, plugin.media_item.create_item_from_id(song_id))
+
+
+def add_placeholder(title):
+    """An empty slide that only shows its title to the operator. It leaves no trace in the library of custom slides."""
+    plugin = _plugin('custom')
+    if not plugin:
+        return False
+    service_item = ServiceItem(plugin)
+    service_item.add_icon()
+    service_item.title = title
+    for capability in (ItemCapabilities.CanPreview, ItemCapabilities.CanLoop, ItemCapabilities.CanEditTitle):
+        service_item.add_capability(capability)
+    service_item.add_from_text(' ')
+    # OpenLP would show the title of a custom slide in its footer.
+    service_item.raw_footer = ['']
+    service_item.from_plugin = False
+    Registry().get('service_manager').add_service_item(service_item)
+    return True
 
 
 def add_text(title):

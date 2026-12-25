@@ -36,8 +36,8 @@ class TestPlan(unittest.TestCase):
         others = [AttachedFile('1', 'Noten.pdf', ''), AttachedFile('2', 'Bild.jpg', '')]
         rows, found = make_plan(items, [SERMON] + others, SongPool([]), 'Predigt', {})
         self.assertTrue(found)
-        self.assertEqual([(TEXT, 'Predigt', False), (PRESENTATION, 'Folien.pptx', True),
-                          (PRESENTATION, 'Noten.pdf', False), (TEXT, 'Segen', False)],
+        self.assertEqual([(TEXT, 'Predigt', True), (PRESENTATION, 'Folien.pptx', True),
+                          (PRESENTATION, 'Noten.pdf', False), (TEXT, 'Segen', True)],
                          [(row.kind, row.title, row.ticked) for row in rows])
 
     def test_presentations_go_last_without_a_marker(self):
