@@ -99,9 +99,10 @@ class ChurchTools:
             raise ChurchToolsError('ChurchTools sent an unexpected answer.')
         return body['data']
 
-    def events(self, start, limit=20):
-        """The next events from the given date on, earliest first."""
-        return self.get('/events', **{'from': start.isoformat(), 'direction': 'forward', 'limit': limit})
+    def events(self, start, limit=20, past=False):
+        """The next events from the given date on, earliest first, or those before it, latest first."""
+        direction = 'backward' if past else 'forward'
+        return self.get('/events', **{'from': start.isoformat(), 'direction': direction, 'limit': limit})
 
     def agenda(self, event_id):
         try:

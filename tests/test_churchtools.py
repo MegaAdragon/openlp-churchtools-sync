@@ -20,6 +20,8 @@ AGENDA = {'items': [
     {'type': 'song', 'title': 'Deleted song', 'song': None}]}
 ANSWERS = {'/api/events?from=2026-12-24&direction=forward&limit=20':
            [{'id': 42, 'name': 'Service', 'startDate': '2026-12-27T09:00:00Z'}],
+           '/api/events?from=2026-12-24&direction=backward&limit=20':
+           [{'id': 41, 'name': 'Last service', 'startDate': '2026-12-20T09:00:00Z'}],
            '/api/events/42/agenda': AGENDA,
            '/api/events/42/agenda/songs': [{'id': 5, 'ccli': '1111'}]}
 
@@ -75,6 +77,9 @@ class TestChurchTools(unittest.TestCase):
     def test_events(self):
         event = read_event(self.client.events(date(2026, 12, 24))[0])
         self.assertEqual((42, 'Service', 1798362000), (event.id, event.name, event.start.timestamp()))
+
+    def test_past_events(self):
+        self.assertEqual([41], [event['id'] for event in self.client.events(date(2026, 12, 24), past=True)])
 
     def test_agenda(self):
         items = load_agenda(self.client, 42)

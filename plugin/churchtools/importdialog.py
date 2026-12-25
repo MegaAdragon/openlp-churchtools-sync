@@ -67,6 +67,9 @@ class ImportDialog(QtWidgets.QDialog):
         self.marker_edit.editingFinished.connect(self.on_marker_changed)
         self.event_box = QtWidgets.QComboBox()
         self.event_box.activated.connect(self.load_event)
+        self.past_box = QtWidgets.QCheckBox('Past events')
+        self.past_box.setToolTip('List the latest past events instead of the next ones, for example for a test.')
+        self.past_box.clicked.connect(self.on_past_clicked)
         self.table = QtWidgets.QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(['Import', 'ChurchTools', 'OpenLP', 'Note'])
         self.table.verticalHeader().hide()
@@ -102,7 +105,10 @@ class ImportDialog(QtWidgets.QDialog):
         address_row.addWidget(self.token_edit, 2)
         address_row.addWidget(self.connect_button)
         form.addRow('Address:', address_row)
-        form.addRow('Event:', self.event_box)
+        event_row = QtWidgets.QHBoxLayout()
+        event_row.addWidget(self.event_box, 1)
+        event_row.addWidget(self.past_box)
+        form.addRow('Event:', event_row)
         form.addRow('Presentations go to:', self.marker_edit)
         buttons = QtWidgets.QHBoxLayout()
         for widget in (self.up_button, self.down_button, self.new_service_box):
@@ -126,14 +132,20 @@ class ImportDialog(QtWidgets.QDialog):
         self.raise_()
         if self.busy:
             return
+        self.past_box.setChecked(False)
         self.show_rows([])
         if self.address_edit.text() and (self.client or keychain.AVAILABLE):
             self.on_connect()
         else:
             self.say('Enter the address and login token of your ChurchTools.')
 
+    def on_past_clicked(self):
+        if self.client:
+            self.on_connect()
+
     def on_connect(self):
         address, typed, previous = self.address_edit.text(), self.token_edit.text().strip(), self.client
+        past = self.past_box.isChecked()
         self.event_box.clear()
         self.show_rows([])
 
@@ -148,7 +160,7 @@ class ImportDialog(QtWidgets.QDialog):
                 if not saved:
                     raise ChurchToolsError('Enter the login token.')
                 client = ChurchTools(address, saved)
-            events = [read_event(event) for event in client.events(date.today())]
+            events = [read_event(event) for event in client.events(date.today(), past=past)]
             # Only keep a token that worked.
             is_saved = not typed or keychain.save_token(host, typed)
             return client, events, is_saved
@@ -165,7 +177,8 @@ class ImportDialog(QtWidgets.QDialog):
         if events:
             self.load_event()
         else:
-            self.say('ChurchTools shows no upcoming events to this account.')
+            self.say('ChurchTools shows no {} events to this account.'.format(
+                'past' if self.past_box.isChecked() else 'upcoming'))
 
     # Preview
 
@@ -388,7 +401,8 @@ class ImportDialog(QtWidgets.QDialog):
         self._update_buttons()
 
     def _update_buttons(self):
-        for widget in (self.connect_button, self.event_box, self.marker_edit, self.table, self.new_service_box):
+        for widget in (self.connect_button, self.event_box, self.past_box, self.marker_edit, self.table,
+                       self.new_service_box):
             widget.setEnabled(not self.busy)
         for button in (self.up_button, self.down_button, self.import_button):
             button.setEnabled(not self.busy and bool(self.rows))
