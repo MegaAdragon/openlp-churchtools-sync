@@ -1,0 +1,80 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'plugin'))
+from churchtools import files  # noqa: E402
+from churchtools.agenda import HEADER, SONG, TEXT, AgendaItem, AttachedFile  # noqa: E402
+from churchtools.client import ChurchToolsError  # noqa: E402
+from churchtools.matching import CHOOSE, MATCHED, Song, SongPool  # noqa: E402
+from churchtools.plan import PRESENTATION, find_marker, make_plan  # noqa: E402
+
+SERMON = AttachedFile('900', 'Folien.pptx', 'https://x/900')
+
+
+class TestMarker(unittest.TestCase):
+    def find(self, marker, *items):
+        return find_marker([AgendaItem(kind, title) for kind, title in items], marker)
+
+    def test_whole_word_wins(self):
+        self.assertEqual(1, self.find('Predigt', (TEXT, 'Predigttext lesen'), (HEADER, 'PREDIGT: Lukas 2')))
+        self.assertEqual(0, self.find('Predigt', (TEXT, 'Predigttext lesen')))
+
+    def test_songs_are_never_the_marker(self):
+        self.assertIsNone(self.find('Predigt', (SONG, 'Predigt'), (TEXT, 'Segen')))
+
+    def test_several_words_and_none(self):
+        self.assertEqual(0, self.find('Predigt, Sermon', (TEXT, 'Sermon')))
+        self.assertIsNone(self.find(' , ', (TEXT, 'Sermon')))
+
+
+class TestPlan(unittest.TestCase):
+    def test_presentations_follow_the_marker(self):
+        items = [AgendaItem(TEXT, 'Predigt'), AgendaItem(TEXT, 'Segen')]
+        others = [AttachedFile('1', 'Noten.pdf', ''), AttachedFile('2', 'Bild.jpg', '')]
+        rows, found = make_plan(items, [SERMON] + others, SongPool([]), 'Predigt', {})
+        self.assertTrue(found)
+        self.assertEqual([(TEXT, 'Predigt', False), (PRESENTATION, 'Folien.pptx', True),
+                          (PRESENTATION, 'Noten.pdf', False), (TEXT, 'Segen', False)],
+                         [(row.kind, row.title, row.ticked) for row in rows])
+
+    def test_presentations_go_last_without_a_marker(self):
+        rows, found = make_plan([AgendaItem(TEXT, 'Segen')], [SERMON], SongPool([]), 'Predigt', {})
+        self.assertFalse(found)
+        self.assertEqual(PRESENTATION, rows[-1].kind)
+
+    def test_earlier_choice_is_used_only_while_it_fits(self):
+        pool = SongPool([Song(1, 'Alpha', 'a'), Song(2, 'Alpha', 'b')])
+        item = AgendaItem(SONG, 'Alpha', song_id=5)
+        for choices, status in (({5: 2}, MATCHED), ({5: 9}, CHOOSE), ({}, CHOOSE)):
+            with self.subTest(choices):
+                self.assertEqual(status, make_plan([item], [], pool, '', choices)[0][0].match.status)
+
+
+class TestFiles(unittest.TestCase):
+    def prepare(self, file, content):
+        client = mock.Mock(download=lambda url, target: target.write_bytes(content))
+        with tempfile.TemporaryDirectory() as folder:
+            try:
+                path = files.prepare_presentation(client, file, folder)
+                return path.name, path.read_bytes(), path.parent.parent == Path(folder)
+            finally:
+                self.assertFalse([p for p in Path(folder).rglob('ct-*')], 'leftovers')
+
+    def test_pdf_stays_in_its_folder(self):
+        self.assertEqual(('passwd.pdf', b'%PDF-1', True),
+                         self.prepare(AttachedFile('../1', '../../etc/passwd.pdf', ''), b'%PDF-1'))
+
+    def test_powerpoint_is_converted(self):
+        with mock.patch.object(files, 'powerpoint_to_pdf', lambda source, target: target.write_bytes(b'%PDF-2')):
+            self.assertEqual(('Folien.pdf', b'%PDF-2', True), self.prepare(SERMON, b'PK..'))
+
+    def test_web_page_instead_of_a_file(self):
+        with self.assertRaisesRegex(ChurchToolsError, 'may see'):
+            self.prepare(SERMON, b'<html>')
+
+
+if __name__ == '__main__':
+    unittest.main()

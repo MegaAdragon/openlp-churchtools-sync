@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'plugin'))
-from churchtools.agenda import HEADER, SONG, TEXT, load_agenda, read_event  # noqa: E402
+from churchtools.agenda import HEADER, SONG, TEXT, AttachedFile, load_agenda, read_event, read_files  # noqa: E402
 from churchtools.client import ChurchTools, ChurchToolsError, NotFound, base_url  # noqa: E402
 
 # Made up, in the shape that ChurchTools' API description gives.
@@ -30,11 +30,19 @@ class FakeChurchTools(BaseHTTPRequestHandler):
     def do_GET(self):
         self.seen.append(self.path)
         code, body = 404, b'{}'
-        if self.headers['Authorization'] != 'Login secret':
+        if self.path == '/open':  # another server, which must not see the token
+            code, body = 200, str(self.headers['Authorization']).encode()
+        elif self.headers['Authorization'] != 'Login secret':
             code = 401
         elif self.path == '/api/moved':
             self.send_response(302)
             self.send_header('Location', '/api/stolen')
+            self.end_headers()
+            return
+        elif self.path in ('/file', '/file-elsewhere'):
+            other = self.headers['Host'].replace('127.0.0.1', 'localhost')
+            self.send_response(302)
+            self.send_header('Location', '/api/page' if self.path == '/file' else 'http://' + other + '/open')
             self.end_headers()
             return
         elif self.path == '/api/page':
@@ -87,6 +95,21 @@ class TestChurchTools(unittest.TestCase):
         with self.assertRaisesRegex(ChurchToolsError, 'redirected'):
             self.client.get('/moved')
         self.assertNotIn('/api/stolen', FakeChurchTools.seen)
+
+    def test_download_gives_the_token_only_to_churchtools(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / 'file'
+            self.client.download(self.address + '/file', target)
+            self.assertEqual(b'<html>', target.read_bytes())
+            self.client.download(self.address + '/file-elsewhere', target)
+            self.assertEqual(b'None', target.read_bytes())
+            with self.assertRaisesRegex(ChurchToolsError, 'secure'):
+                self.client.download('http://example.org/file', target)
+
+    def test_files(self):
+        file = {'domainType': 'file', 'domainIdentifier': '9', 'title': 'a.pptx', 'frontendUrl': 'https://x/9'}
+        found = read_files({'eventFiles': [file, dict(file, domainType='link')]})
+        self.assertEqual([AttachedFile('9', 'a.pptx', 'https://x/9')], found)
 
     def test_address(self):
         self.assertEqual('https://a.church.tools', base_url(' a.church.tools/?q=home '))

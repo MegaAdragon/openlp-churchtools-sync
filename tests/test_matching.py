@@ -36,7 +36,8 @@ class TestSongPool(unittest.TestCase):
         self.assertEqual(1, self.find(songs, 'Alpha', '1111').song.id)
 
     def test_other_verse_order_is_a_question(self):
-        songs = [Song(1, 'Alpha', 'a', ccli='1111', verse_order='v1'), Song(2, 'Alpha', 'a', ccli='1111', verse_order='v2')]
+        songs = [Song(1, 'Alpha', 'a', ccli='1111', verse_order='v1'),
+                 Song(2, 'Alpha', 'a', ccli='1111', verse_order='v2')]
         self.assertEqual(CHOOSE, self.find(songs, 'Alpha', '1111').status)
 
     def test_newest_version_comes_first(self):

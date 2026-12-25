@@ -20,6 +20,14 @@ class AgendaItem:
     note: str = ''
     ccli: str = ''
     arrangement: str = ''
+    song_id: int = 0
+
+
+@dataclass(frozen=True)
+class AttachedFile:
+    id: str
+    name: str
+    url: str
 
 
 def read_event(data):
@@ -49,10 +57,17 @@ def read_agenda(event_id, agenda, songs):
         song = item.get('song')
         if item.get('type') == SONG and song:
             items.append(AgendaItem(SONG, (song.get('title') or title).strip(), note, ccli.get(song.get('songId'), ''),
-                                    song.get('arrangement') or ''))
+                                    song.get('arrangement') or '', song.get('songId') or 0))
         else:
             items.append(AgendaItem(HEADER if item.get('type') == HEADER else TEXT, title, note))
     return items
+
+
+def read_files(event):
+    """Files only: an event can also have links attached, which lead anywhere."""
+    return [AttachedFile(str(file['domainIdentifier']), file.get('title') or '', file['frontendUrl'])
+            for file in event.get('eventFiles') or []
+            if file.get('domainType') == 'file' and file.get('frontendUrl')]
 
 
 def load_agenda(client, event_id):
