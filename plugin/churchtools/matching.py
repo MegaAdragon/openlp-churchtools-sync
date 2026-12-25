@@ -105,6 +105,8 @@ class SongPool:
         songs = self._by_title.get(title, []) if title else []
         if not songs:
             close = difflib.get_close_matches(title, self._by_title, n=3, cutoff=0.85) if title else []
+            if not close and len(title) >= 8:  # 'Silent Night' for 'Silent Night Holy Night'
+                close = [key for key in self._by_title if key.startswith(title + ' ')][:5]
             similar = {song.id: song for key in close for song in self._by_title[key]}
             if similar:
                 return Match(CHOOSE, candidates=_versions(similar.values()), reason='Only similar titles found')

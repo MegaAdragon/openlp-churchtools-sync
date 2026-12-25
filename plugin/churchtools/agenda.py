@@ -55,7 +55,9 @@ def read_agenda(event_id, agenda, songs):
             continue
         title, note = (item.get('title') or '').strip(), (item.get('note') or '').strip()
         song = item.get('song')
-        if item.get('type') == SONG and song:
+        if item.get('type') == SONG and not song:  # nobody has picked the song's arrangement in ChurchTools
+            items.append(AgendaItem(SONG, title, note))
+        elif item.get('type') == SONG:
             items.append(AgendaItem(SONG, (song.get('title') or title).strip(), note, ccli.get(song.get('songId'), ''),
                                     song.get('arrangement') or '', song.get('songId') or 0))
         else:

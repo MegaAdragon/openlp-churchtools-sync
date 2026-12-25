@@ -9,7 +9,7 @@ from churchtools import files  # noqa: E402
 from churchtools.agenda import HEADER, SONG, TEXT, AgendaItem, AttachedFile  # noqa: E402
 from churchtools.client import ChurchToolsError  # noqa: E402
 from churchtools.matching import CHOOSE, MATCHED, Song, SongPool  # noqa: E402
-from churchtools.plan import PRESENTATION, find_marker, make_plan  # noqa: E402
+from churchtools.plan import PRESENTATION, find_marker, make_plan, song_name  # noqa: E402
 
 SERMON = AttachedFile('900', 'Folien.pptx', 'https://x/900')
 
@@ -51,6 +51,24 @@ class TestPlan(unittest.TestCase):
         for choices, status in (({5: 2}, MATCHED), ({5: 9}, CHOOSE), ({}, CHOOSE)):
             with self.subTest(choices):
                 self.assertEqual(status, make_plan([item], [], pool, '', choices)[0][0].match.status)
+
+
+class TestSongsWithoutALink(unittest.TestCase):
+    def test_song_name(self):
+        for title, name in (('Lied - Alpha (Live)', 'Alpha (Live)'), ('LIED 2: Alpha', 'Alpha'), ('Song – Alpha', 'Alpha'),
+                            ('Liedvortrag - Chor', ''), ('Lied', ''), ('Lied-Block', ''), ('Segen', '')):
+            with self.subTest(title):
+                self.assertEqual(name, song_name(title))
+
+    def test_title_decides(self):
+        pool = SongPool([Song(1, 'Alpha', 'a', ccli='1111'), Song(2, 'Silent Night Holy Night', 'b')])
+        items = [AgendaItem(TEXT, 'Lied - Alpha'), AgendaItem(SONG, 'Alpha'), AgendaItem(TEXT, 'Lied - Silent Night'),
+                 AgendaItem(TEXT, 'Lied - Unknown'), AgendaItem(TEXT, 'Alpha')]
+        rows = make_plan(items, [], pool, '', {})[0]
+        self.assertEqual([(SONG, MATCHED), (SONG, MATCHED), (SONG, CHOOSE), (TEXT, None), (TEXT, None)],
+                         [(row.kind, row.match and row.match.status) for row in rows])
+        self.assertIn('No song is linked', rows[0].match.reason)
+        self.assertTrue(rows[3].ticked and 'No song is linked' in rows[3].note and not rows[4].note)
 
 
 class TestFiles(unittest.TestCase):

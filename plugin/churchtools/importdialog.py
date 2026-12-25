@@ -252,7 +252,7 @@ class ImportDialog(QtWidgets.QDialog):
             tick.setCheckState(QtCore.Qt.Checked if row.ticked else QtCore.Qt.Unchecked)
         self.table.setItem(number, 0, tick)
         self.table.setItem(number, 1, QtWidgets.QTableWidgetItem('{}: {}'.format(KINDS[row.kind], row.title)))
-        target, note = '', ''
+        target, note = '', row.note
         if row.kind == SONG:
             note = row.match.reason
             if row.match.candidates:

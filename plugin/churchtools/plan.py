@@ -5,9 +5,10 @@ from pathlib import PurePath
 from typing import Optional
 
 from .agenda import HEADER, SONG, TEXT, AgendaItem, AttachedFile
-from .matching import CHOOSE, MATCHED, Match
+from .matching import CHOOSE, MATCHED, MISSING, Match
 
 PRESENTATION = 'presentation'
+NOT_LINKED = 'No song is linked in ChurchTools'
 POWERPOINT_TYPES = ('.pptx', '.ppt', '.ppsx', '.pps')
 PRESENTATION_TYPES = POWERPOINT_TYPES + ('.pdf',)
 
@@ -20,7 +21,14 @@ class Row:
     item: Optional[AgendaItem] = None
     match: Optional[Match] = None
     file: Optional[AttachedFile] = None
+    note: str = ''
     shows_title: bool = False  # for text items, which are otherwise an empty slide
+
+
+def song_name(title):
+    """The song that a title such as 'Lied - Alpha' or 'Song 2: Alpha' names, or ''."""
+    found = re.match(r'(?:lied|song)\s*\d*\s*(?:[-–—]\s|:)\s*(.+)', title.strip(), re.IGNORECASE)
+    return found.group(1).strip() if found else ''
 
 
 def file_type(file):
@@ -50,7 +58,17 @@ def make_plan(items, files, pool, marker, choices):
     """
     rows = []
     for item in items:
-        if item.kind == SONG:
+        name = song_name(item.title)
+        if not item.song_id and (name or item.kind == SONG):
+            # Without a linked song there is no CCLI number, so only the title can tell.
+            match = pool.find(name or item.title)
+            if match.status == MISSING:
+                rows.append(Row(HEADER if item.kind == HEADER else TEXT, item.title, bool(item.title), item,
+                                note=NOT_LINKED + ', and none has this title'))
+            else:
+                match = Match(match.status, match.song, match.candidates, '{}. {}'.format(match.reason, NOT_LINKED))
+                rows.append(Row(SONG, item.title, True, item, match))
+        elif item.kind == SONG:
             match = pool.find(item.title, item.ccli)
             if match.status == CHOOSE:
                 known = [song for song in match.candidates if song.id == choices.get(item.song_id)]

@@ -84,7 +84,7 @@ class TestChurchTools(unittest.TestCase):
     def test_agenda(self):
         items = load_agenda(self.client, 42)
         self.assertEqual([(HEADER, 'Start', ''), (TEXT, 'Welcome', ''), (SONG, 'Alpha', '1111'),
-                          (TEXT, 'Deleted song', '')], [(item.kind, item.title, item.ccli) for item in items])
+                          (SONG, 'Deleted song', '')], [(item.kind, item.title, item.ccli) for item in items])
         self.assertEqual(('Hello', 'Band'), (items[1].note, items[2].arrangement))
 
     def test_problems_are_explained_without_the_token(self):
