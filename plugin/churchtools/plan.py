@@ -2,13 +2,14 @@
 import re
 from dataclasses import dataclass
 from pathlib import PurePath
-from typing import Optional
+from typing import Any, Optional
 
 from .agenda import HEADER, SONG, TEXT, AgendaItem, AttachedFile
 from .i18n import tr
 from .matching import CHOOSE, MATCHED, MISSING, Match
 
-PRESENTATION = 'presentation'
+PRESENTATION, RECURRING = 'presentation', 'recurring'
+PARTS = BEGINNING, END = 'beginning', 'end'
 POWERPOINT_TYPES = ('.pptx', '.ppt', '.ppsx', '.pps')
 PRESENTATION_TYPES = POWERPOINT_TYPES + ('.pdf',)
 
@@ -21,6 +22,7 @@ class Row:
     item: Optional[AgendaItem] = None
     match: Optional[Match] = None
     file: Optional[AttachedFile] = None
+    element: Any = None  # of a recurring part
     note: str = ''
     shows_title: bool = False  # for text items, which are otherwise an empty slide
 
@@ -85,3 +87,13 @@ def make_plan(items, files, pool, marker, choices):
     after = len(rows) if position is None else position + 1
     rows[after:after] = presentations
     return rows, position is not None
+
+
+def add_recurring(rows, parts):
+    """
+    Put the recurring parts around the agenda.
+
+    :param parts: the elements the operator picked, as {part: elements}
+    """
+    around = {part: [Row(RECURRING, element.title, True, element=element) for element in parts[part]] for part in PARTS}
+    return around[BEGINNING] + rows + around[END]

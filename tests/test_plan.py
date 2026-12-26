@@ -9,7 +9,7 @@ from churchtools import files  # noqa: E402
 from churchtools.agenda import HEADER, SONG, TEXT, AgendaItem, AttachedFile  # noqa: E402
 from churchtools.client import ChurchToolsError  # noqa: E402
 from churchtools.matching import CHOOSE, MATCHED, Song, SongPool  # noqa: E402
-from churchtools.plan import PRESENTATION, find_marker, make_plan, song_name  # noqa: E402
+from churchtools.plan import PRESENTATION, RECURRING, add_recurring, find_marker, make_plan, song_name  # noqa: E402
 
 SERMON = AttachedFile('900', 'Folien.pptx', 'https://x/900')
 
@@ -69,6 +69,14 @@ class TestSongsWithoutALink(unittest.TestCase):
                          [(row.kind, row.match and row.match.status) for row in rows])
         self.assertIn('No song is linked', rows[0].match.reason)
         self.assertTrue(rows[3].ticked and 'No song is linked' in rows[3].note and not rows[4].note)
+
+
+class TestRecurring(unittest.TestCase):
+    def test_parts_surround_the_agenda(self):
+        parts = {'beginning': [mock.Mock(title='Countdown.mp4')], 'end': [mock.Mock(title='Tschüss')]}
+        rows = add_recurring(make_plan([AgendaItem(TEXT, 'Segen')], [SERMON], SongPool([]), '', {})[0], parts)
+        self.assertEqual([(RECURRING, 'Countdown.mp4', True), (TEXT, 'Segen', True), (PRESENTATION, 'Folien.pptx', True),
+                          (RECURRING, 'Tschüss', True)], [(row.kind, row.title, row.ticked) for row in rows])
 
 
 class TestFiles(unittest.TestCase):

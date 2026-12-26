@@ -32,8 +32,9 @@ class TestTexts(unittest.TestCase):
     def test_every_text_exists_and_is_used(self):
         code = ''.join(path.read_text(encoding='utf-8') for path in (PLUGIN / 'churchtools').glob('*.py'))
         keys = i18n._read('en').keys()
-        self.assertEqual(set(), set(re.findall(r"tr\('([\w.]+)'", code)) - keys)
-        self.assertEqual([], [key for key in keys if "'{}'".format(key) not in code])
+        self.assertEqual(set(), set(re.findall(r"tr\('([\w.]+)'[,)]", code)) - keys)
+        built = {'recurring.' + part for part in ('beginning', 'end', 'add_beginning', 'add_end')}
+        self.assertEqual([], [key for key in keys - built if "'{}'".format(key) not in code])
 
 
 if __name__ == '__main__':

@@ -10,18 +10,20 @@ from openlp.core.common.applocation import AppLocation
 from openlp.core.common.registry import Registry
 from openlp.core.threading import ThreadWorker, run_thread
 
-from . import keychain, service
+from . import keychain, recurring, service
 from .agenda import HEADER, SONG, TEXT, load_agenda, read_event, read_files
 from .client import ChurchTools, ChurchToolsError, NotFound
 from .files import prepare_presentation
 from .i18n import tr
 from .matching import CHOOSE, MATCHED, MISSING, SongPool
-from .plan import PRESENTATION, make_plan
+from .plan import PRESENTATION, RECURRING, add_recurring, make_plan
+from .recurringdialog import RecurringDialog
 
 log = logging.getLogger(__name__)
 
 THREAD_NAME = 'churchtools'
-KINDS = {HEADER: 'kind.heading', TEXT: 'kind.text', SONG: 'kind.song', PRESENTATION: 'kind.presentation'}
+KINDS = {HEADER: 'kind.heading', TEXT: 'kind.text', SONG: 'kind.song', PRESENTATION: 'kind.presentation',
+         RECURRING: 'kind.recurring'}
 
 
 class Job(ThreadWorker):
@@ -84,6 +86,9 @@ class ImportDialog(QtWidgets.QDialog):
         self.up_button.clicked.connect(lambda: self.move_row(-1))
         self.down_button = QtWidgets.QPushButton(tr('window.down'))
         self.down_button.clicked.connect(lambda: self.move_row(1))
+        self.recurring_button = QtWidgets.QPushButton(tr('window.recurring'))
+        self.recurring_button.setToolTip(tr('window.recurring_hint'))
+        self.recurring_button.clicked.connect(self.on_recurring)
         self.new_service_box = QtWidgets.QCheckBox(tr('window.new_service'))
         self.status_label = QtWidgets.QLabel()
         self.status_label.setWordWrap(True)
@@ -93,7 +98,8 @@ class ImportDialog(QtWidgets.QDialog):
         close_button = QtWidgets.QPushButton(tr('window.close'))
         close_button.clicked.connect(self.reject)
         # Otherwise Enter in a text field would start the import.
-        for button in (self.connect_button, self.up_button, self.down_button, close_button, self.import_button):
+        for button in (self.connect_button, self.up_button, self.down_button, self.recurring_button, close_button,
+                       self.import_button):
             button.setAutoDefault(False)
         for edit in (self.address_edit, self.token_edit):
             edit.returnPressed.connect(self.on_connect)
@@ -111,7 +117,7 @@ class ImportDialog(QtWidgets.QDialog):
         form.addRow(tr('window.event'), event_row)
         form.addRow(tr('window.marker'), self.marker_edit)
         buttons = QtWidgets.QHBoxLayout()
-        for widget in (self.up_button, self.down_button, self.new_service_box):
+        for widget in (self.up_button, self.down_button, self.recurring_button, self.new_service_box):
             buttons.addWidget(widget)
         buttons.addStretch()
         buttons.addWidget(close_button)
@@ -188,6 +194,10 @@ class ImportDialog(QtWidgets.QDialog):
             if self.rows:
                 self.load_event()
 
+    def on_recurring(self):
+        if RecurringDialog(self).exec_() and self.rows:
+            self.load_event()
+
     def load_event(self, *_):
         event_id, client = self.event_box.currentData(), self.client
         if event_id is None or self.busy:
@@ -208,7 +218,7 @@ class ImportDialog(QtWidgets.QDialog):
         items, files = result
         songs = service.read_songs()
         rows, has_marker = make_plan(items, files, SongPool(songs or []), self.marker_edit.text(), self.choices())
-        self.show_rows(rows)
+        self.show_rows(add_recurring(rows, recurring.load()))
         notes = []
         if songs is None:
             notes.append(tr('status.songs_off'))
@@ -259,6 +269,8 @@ class ImportDialog(QtWidgets.QDialog):
                 target = row.match.song.title
         elif row.kind == PRESENTATION:
             target = tr('row.pdf')
+        elif row.kind == RECURRING:
+            target = recurring.plugin_title(row.element.plugin)
         elif row.title:
             self.table.setCellWidget(number, 2, self._slide_box(row))
         self.table.setItem(number, 2, QtWidgets.QTableWidgetItem(target))
@@ -378,6 +390,8 @@ class ImportDialog(QtWidgets.QDialog):
             return service.add_song(row.match.song.id)
         if row.kind == PRESENTATION:
             return service.add_presentation(ready[row.file.id])
+        if row.kind == RECURRING:
+            return recurring.add_to_service(row.element)
         return service.add_text(row.title) if row.shows_title else service.add_placeholder(row.title)
 
     # Background work
@@ -411,7 +425,7 @@ class ImportDialog(QtWidgets.QDialog):
 
     def _update_buttons(self):
         for widget in (self.connect_button, self.event_box, self.past_box, self.marker_edit, self.table,
-                       self.new_service_box):
+                       self.new_service_box, self.recurring_button):
             widget.setEnabled(not self.busy)
         for button in (self.up_button, self.down_button, self.import_button):
             button.setEnabled(not self.busy and bool(self.rows))
