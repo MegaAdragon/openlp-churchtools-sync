@@ -4,6 +4,7 @@ OpenLP add-on: imports the agenda of a ChurchTools event into the current servic
 OpenLP loads this from <data folder>/contrib/plugins/churchtools/ and shows it as Tools > Import from ChurchTools.
 """
 from openlp.core.common.enum import PluginStatus
+from openlp.core.common.i18n import LanguageManager
 from openlp.core.common.registry import Registry
 from openlp.core.common.settings import Settings
 from openlp.core.lib.plugin import Plugin, StringContent
@@ -11,6 +12,7 @@ from openlp.core.lib.ui import create_action
 from openlp.core.state import State
 from openlp.core.ui.icons import UiIcons
 
+from .i18n import set_language, tr
 from .importdialog import ImportDialog
 
 Settings.extend_default_settings({
@@ -23,6 +25,8 @@ Settings.extend_default_settings({
 class ChurchToolsPlugin(Plugin):
     def __init__(self):
         super().__init__('churchtools', version='0.1')
+        # Only here, because OpenLP itself also needs a restart to change its language.
+        set_language(LanguageManager.get_language())
         self.weight = -11
         self.icon = UiIcons().download
         self.icon_path = self.icon
@@ -32,9 +36,9 @@ class ChurchToolsPlugin(Plugin):
         State().update_pre_conditions('church_tools', self.check_pre_conditions())
 
     def add_tools_menu_item(self, tools_menu):
-        self.import_action = create_action(tools_menu, 'churchToolsImport', text='Import from ChurchTools...',
+        self.import_action = create_action(tools_menu, 'churchToolsImport', text=tr('menu.import'),
                                            visible=self.is_active(), triggers=self.on_import_triggered,
-                                           statustip='Add the agenda of a ChurchTools event to the service.')
+                                           statustip=tr('menu.hint'))
         tools_menu.addAction(self.import_action)
 
     def initialise(self):
@@ -56,4 +60,4 @@ class ChurchToolsPlugin(Plugin):
 
     @staticmethod
     def about():
-        return '<strong>ChurchTools</strong><br />Imports the agenda of a ChurchTools event into the service.'
+        return tr('about')

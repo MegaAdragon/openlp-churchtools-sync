@@ -14,13 +14,14 @@ from . import keychain, service
 from .agenda import HEADER, SONG, TEXT, load_agenda, read_event, read_files
 from .client import ChurchTools, ChurchToolsError, NotFound
 from .files import prepare_presentation
+from .i18n import tr
 from .matching import CHOOSE, MATCHED, MISSING, SongPool
 from .plan import PRESENTATION, make_plan
 
 log = logging.getLogger(__name__)
 
 THREAD_NAME = 'churchtools'
-KINDS = {HEADER: 'Heading', TEXT: 'Text', SONG: 'Song', PRESENTATION: 'Presentation'}
+KINDS = {HEADER: 'kind.heading', TEXT: 'kind.text', SONG: 'kind.song', PRESENTATION: 'kind.presentation'}
 
 
 class Job(ThreadWorker):
@@ -39,7 +40,7 @@ class Job(ThreadWorker):
             self.failed.emit(str(error))
         except Exception:
             log.exception('The ChurchTools import failed')
-            self.failed.emit('Something went wrong. The details are in the OpenLP log.')
+            self.failed.emit(tr('error.unexpected'))
         self.quit.emit()
 
 
@@ -53,25 +54,24 @@ class ImportDialog(QtWidgets.QDialog):
         self._setup_ui()
 
     def _setup_ui(self):
-        self.setWindowTitle('Import from ChurchTools')
+        self.setWindowTitle(tr('window.title'))
         self.resize(820, 560)
         self.address_edit = QtWidgets.QLineEdit()
-        self.address_edit.setPlaceholderText('yourchurch.church.tools')
+        self.address_edit.setPlaceholderText(tr('window.address_example'))
         self.token_edit = QtWidgets.QLineEdit()
         self.token_edit.setEchoMode(QtWidgets.QLineEdit.Password)
-        self.connect_button = QtWidgets.QPushButton('Connect')
+        self.connect_button = QtWidgets.QPushButton(tr('window.connect'))
         self.connect_button.clicked.connect(self.on_connect)
         self.marker_edit = QtWidgets.QLineEdit()
-        self.marker_edit.setToolTip('Presentations are placed after the agenda item with this word. '
-                                    'Separate several words with commas.')
+        self.marker_edit.setToolTip(tr('window.marker_hint'))
         self.marker_edit.editingFinished.connect(self.on_marker_changed)
         self.event_box = QtWidgets.QComboBox()
         self.event_box.activated.connect(self.load_event)
-        self.past_box = QtWidgets.QCheckBox('Past events')
-        self.past_box.setToolTip('List the latest past events instead of the next ones, for example for a test.')
+        self.past_box = QtWidgets.QCheckBox(tr('window.past'))
+        self.past_box.setToolTip(tr('window.past_hint'))
         self.past_box.clicked.connect(self.on_past_clicked)
         self.table = QtWidgets.QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(['Import', 'ChurchTools', 'OpenLP', 'Note'])
+        self.table.setHorizontalHeaderLabels([tr('window.import'), 'ChurchTools', 'OpenLP', tr('window.note')])
         self.table.verticalHeader().hide()
         self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
@@ -80,17 +80,17 @@ class ImportDialog(QtWidgets.QDialog):
         header.setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeToContents)
         for column in (1, 2, 3):
             header.setSectionResizeMode(column, QtWidgets.QHeaderView.Stretch)
-        self.up_button = QtWidgets.QPushButton('Move up')
+        self.up_button = QtWidgets.QPushButton(tr('window.up'))
         self.up_button.clicked.connect(lambda: self.move_row(-1))
-        self.down_button = QtWidgets.QPushButton('Move down')
+        self.down_button = QtWidgets.QPushButton(tr('window.down'))
         self.down_button.clicked.connect(lambda: self.move_row(1))
-        self.new_service_box = QtWidgets.QCheckBox('Start a new service first')
+        self.new_service_box = QtWidgets.QCheckBox(tr('window.new_service'))
         self.status_label = QtWidgets.QLabel()
         self.status_label.setWordWrap(True)
         self.status_label.setTextFormat(QtCore.Qt.PlainText)
-        self.import_button = QtWidgets.QPushButton('Import')
+        self.import_button = QtWidgets.QPushButton(tr('window.import'))
         self.import_button.clicked.connect(self.on_import)
-        close_button = QtWidgets.QPushButton('Close')
+        close_button = QtWidgets.QPushButton(tr('window.close'))
         close_button.clicked.connect(self.reject)
         # Otherwise Enter in a text field would start the import.
         for button in (self.connect_button, self.up_button, self.down_button, close_button, self.import_button):
@@ -101,15 +101,15 @@ class ImportDialog(QtWidgets.QDialog):
         form = QtWidgets.QFormLayout()
         address_row = QtWidgets.QHBoxLayout()
         address_row.addWidget(self.address_edit, 3)
-        address_row.addWidget(QtWidgets.QLabel('Login token:'))
+        address_row.addWidget(QtWidgets.QLabel(tr('window.token')))
         address_row.addWidget(self.token_edit, 2)
         address_row.addWidget(self.connect_button)
-        form.addRow('Address:', address_row)
+        form.addRow(tr('window.address'), address_row)
         event_row = QtWidgets.QHBoxLayout()
         event_row.addWidget(self.event_box, 1)
         event_row.addWidget(self.past_box)
-        form.addRow('Event:', event_row)
-        form.addRow('Presentations go to:', self.marker_edit)
+        form.addRow(tr('window.event'), event_row)
+        form.addRow(tr('window.marker'), self.marker_edit)
         buttons = QtWidgets.QHBoxLayout()
         for widget in (self.up_button, self.down_button, self.new_service_box):
             buttons.addWidget(widget)
@@ -137,7 +137,7 @@ class ImportDialog(QtWidgets.QDialog):
         if self.address_edit.text() and (self.client or keychain.AVAILABLE):
             self.on_connect()
         else:
-            self.say('Enter the address and login token of your ChurchTools.')
+            self.say(tr('status.enter_login'))
 
     def on_past_clicked(self):
         if self.client:
@@ -158,27 +158,26 @@ class ImportDialog(QtWidgets.QDialog):
             else:
                 saved = keychain.load_token(host)
                 if not saved:
-                    raise ChurchToolsError('Enter the login token.')
+                    raise ChurchToolsError(tr('error.enter_token'))
                 client = ChurchTools(address, saved)
             events = [read_event(event) for event in client.events(date.today(), past=past)]
             # Only keep a token that worked.
             is_saved = not typed or keychain.save_token(host, typed)
             return client, events, is_saved
-        self.run('Connecting to ChurchTools...', connect, self.on_connected)
+        self.run(tr('status.connecting'), connect, self.on_connected)
 
     def on_connected(self, result):
         self.client, events, is_saved = result
         self.settings.setValue('churchtools/address', self.address_edit.text().strip())
         self.token_edit.clear()
-        self.token_edit.setPlaceholderText('saved' if is_saved else 'kept until OpenLP closes')
+        self.token_edit.setPlaceholderText(tr('window.token_saved' if is_saved else 'window.token_kept'))
         for event in events:
             when = event.start.strftime('%d.%m.%Y %H:%M  ') if event.start else ''
             self.event_box.addItem(when + event.name, event.id)
         if events:
             self.load_event()
         else:
-            self.say('ChurchTools shows no {} events to this account.'.format(
-                'past' if self.past_box.isChecked() else 'upcoming'))
+            self.say(tr('status.no_past' if self.past_box.isChecked() else 'status.no_upcoming'))
 
     # Preview
 
@@ -203,7 +202,7 @@ class ImportDialog(QtWidgets.QDialog):
                 if not files:
                     raise
                 return [], files
-        self.run('Loading the agenda...', load, self.on_agenda)
+        self.run(tr('status.loading'), load, self.on_agenda)
 
     def on_agenda(self, result):
         items, files = result
@@ -212,17 +211,16 @@ class ImportDialog(QtWidgets.QDialog):
         self.show_rows(rows)
         notes = []
         if songs is None:
-            notes.append('The song plugin is switched off in OpenLP.')
+            notes.append(tr('status.songs_off'))
         count = {status: sum(row.kind == SONG and row.match.status == status for row in rows)
                  for status in (CHOOSE, MISSING)}
         if count[CHOOSE]:
-            notes.append('Songs to choose a version for: {}.'.format(count[CHOOSE]))
+            notes.append(tr('status.to_choose', count=count[CHOOSE]))
         if count[MISSING]:
-            notes.append('Songs that are not in OpenLP: {}.'.format(count[MISSING]))
+            notes.append(tr('status.missing', count=count[MISSING]))
         if not has_marker and any(row.kind == PRESENTATION for row in rows):
-            notes.append('No agenda item contains "{}", so presentations are at the end.'.format(
-                self.marker_edit.text().strip()))
-        self.say(' '.join(notes) or 'Ready to import.')
+            notes.append(tr('status.no_marker', marker=self.marker_edit.text().strip()))
+        self.say(' '.join(notes) or tr('status.ready'))
 
     def choices(self):
         try:
@@ -251,7 +249,7 @@ class ImportDialog(QtWidgets.QDialog):
             tick.setFlags(QtCore.Qt.ItemIsSelectable | QtCore.Qt.ItemIsEnabled | QtCore.Qt.ItemIsUserCheckable)
             tick.setCheckState(QtCore.Qt.Checked if row.ticked else QtCore.Qt.Unchecked)
         self.table.setItem(number, 0, tick)
-        self.table.setItem(number, 1, QtWidgets.QTableWidgetItem('{}: {}'.format(KINDS[row.kind], row.title)))
+        self.table.setItem(number, 1, QtWidgets.QTableWidgetItem('{}: {}'.format(tr(KINDS[row.kind]), row.title)))
         target, note = '', row.note
         if row.kind == SONG:
             note = row.match.reason
@@ -260,19 +258,21 @@ class ImportDialog(QtWidgets.QDialog):
             elif row.match.song:
                 target = row.match.song.title
         elif row.kind == PRESENTATION:
-            target = 'Presentation (PDF)'
+            target = tr('row.pdf')
         elif row.title:
             self.table.setCellWidget(number, 2, self._slide_box(row))
         self.table.setItem(number, 2, QtWidgets.QTableWidgetItem(target))
-        self.table.setItem(number, 3, QtWidgets.QTableWidgetItem(note))
+        note_cell = QtWidgets.QTableWidgetItem(note)
+        note_cell.setToolTip(note)  # it is often longer than the column
+        self.table.setItem(number, 3, note_cell)
 
     @staticmethod
     def _version_box(row):
         box = QtWidgets.QComboBox()
-        box.addItem('Please choose', None)
+        box.addItem(tr('row.choose'), None)
         for song in row.match.candidates:
             first_line = ' '.join(song_text(song).split())[:60]
-            box.addItem('{}  [{}]'.format(song.title, song.verse_order or 'no verse order'), song.id)
+            box.addItem('{}  [{}]'.format(song.title, song.verse_order or tr('row.no_order')), song.id)
             box.setItemData(box.count() - 1, 'CCLI {}\n{}...'.format(song.ccli or '-', first_line),
                             QtCore.Qt.ToolTipRole)
         if row.match.song:
@@ -282,8 +282,8 @@ class ImportDialog(QtWidgets.QDialog):
     @staticmethod
     def _slide_box(row):
         box = QtWidgets.QComboBox()
-        box.addItem('Empty slide', False)
-        box.addItem('Slide with this text', True)
+        box.addItem(tr('row.empty_slide'), False)
+        box.addItem(tr('row.text_slide'), True)
         box.setCurrentIndex(int(row.shows_title))
         return box
 
@@ -316,15 +316,15 @@ class ImportDialog(QtWidgets.QDialog):
         self.read_table()
         ticked = [row for row in self.rows if row.ticked]
         if not ticked:
-            self.say('Nothing is ticked.')
+            self.say(tr('status.nothing_ticked'))
             return
         undecided = [row.title for row in ticked if row.kind == SONG and not row.match.song]
         if undecided:
-            self.say('Choose a version, or remove the tick, for: ' + ', '.join(undecided))
+            self.say(tr('status.undecided', songs=', '.join(undecided)))
             return
         files = [row.file for row in ticked if row.kind == PRESENTATION]
         if files and not service.can_show_pdf():
-            self.say('OpenLP cannot show PDFs. Switch on the Presentations plugin and its PDF option first.')
+            self.say(tr('status.no_pdf'))
             return
         client = self.client
         folder = AppLocation.get_section_data_path('churchtools') / str(self.event_box.currentData())
@@ -338,7 +338,7 @@ class ImportDialog(QtWidgets.QDialog):
                 except ChurchToolsError as error:
                     problems.append((file.id, '{}: {}'.format(file.name, error)))
             return ready, problems
-        self.run('Preparing the presentations...' if files else 'Importing...', prepare,
+        self.run(tr('status.preparing' if files else 'status.importing'), prepare,
                  lambda result: self.on_prepared(ticked, *result))
 
     def on_prepared(self, ticked, ready, problems):
@@ -348,13 +348,12 @@ class ImportDialog(QtWidgets.QDialog):
                 if row.file and row.file.id in failed:
                     row.ticked = False
             self.show_rows(self.rows)
-            self.say('Nothing was imported yet. {}\nThe tick is removed there. Import again to go on without '
-                     'it.'.format('\n'.join(text for _, text in problems)))
+            self.say(tr('status.problems', problems='\n'.join(text for _, text in problems)))
             return
         manager = Registry().get('service_manager')
         if self.new_service_box.isChecked() and manager.service_items:
             if manager.on_new_service_clicked() is False:
-                self.say('Nothing was imported.')
+                self.say(tr('status.nothing_imported'))
                 return
         choices, left_out = self.choices(), []
         application = Registry().get('application')
@@ -370,8 +369,8 @@ class ImportDialog(QtWidgets.QDialog):
         self.settings.setValue('churchtools/choices', json.dumps(choices))
         # A second click should not add everything twice.
         self.show_rows([])
-        done = 'Added to the service: {}.'.format(len(ticked) - len(left_out))
-        self.say(done + (' OpenLP could not add: {}.'.format(', '.join(left_out)) if left_out else ''))
+        done = tr('status.added', count=len(ticked) - len(left_out))
+        self.say(done + (' ' + tr('status.left_out', titles=', '.join(left_out)) if left_out else ''))
 
     @staticmethod
     def _add(row, ready):

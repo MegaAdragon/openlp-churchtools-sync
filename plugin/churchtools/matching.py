@@ -10,6 +10,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import List, Optional
 
+from .i18n import tr
+
 MATCHED, CHOOSE, MISSING = 'matched', 'choose', 'missing'
 PLACEHOLDERS = {'123', '1234', '12345', '123456', '1234567', '12345678'}
 
@@ -96,10 +98,10 @@ class SongPool:
     def _from_number(self, versions, title):
         same_title = [song for song in versions if title in self._titles(song)]
         if len(same_title) == 1:
-            return Match(MATCHED, same_title[0], reason='Same CCLI number')
+            return Match(MATCHED, same_title[0], reason=tr('match.ccli'))
         if len(versions) == 1:
-            return Match(MATCHED, versions[0], reason='Same CCLI number, but the title is different')
-        return Match(CHOOSE, candidates=same_title or versions, reason='Several versions have this CCLI number')
+            return Match(MATCHED, versions[0], reason=tr('match.ccli_other_title'))
+        return Match(CHOOSE, candidates=same_title or versions, reason=tr('match.ccli_versions'))
 
     def _from_title(self, title, number):
         songs = self._by_title.get(title, []) if title else []
@@ -109,12 +111,12 @@ class SongPool:
                 close = [key for key in self._by_title if key.startswith(title + ' ')][:5]
             similar = {song.id: song for key in close for song in self._by_title[key]}
             if similar:
-                return Match(CHOOSE, candidates=_versions(similar.values()), reason='Only similar titles found')
-            return Match(MISSING, reason='Not in OpenLP')
+                return Match(CHOOSE, candidates=_versions(similar.values()), reason=tr('match.similar'))
+            return Match(MISSING, reason=tr('match.missing'))
         versions = _versions(songs)
         if len(versions) > 1:
-            return Match(CHOOSE, candidates=versions, reason='Several versions have this title')
+            return Match(CHOOSE, candidates=versions, reason=tr('match.title_versions'))
         # Every copy counts here, not just the one that was kept, because only one of them may carry the number.
         if number and any(clean_ccli(song.ccli) for song in songs):
-            return Match(CHOOSE, candidates=versions, reason='Same title, but another CCLI number')
-        return Match(MATCHED, versions[0], reason='Same title')
+            return Match(CHOOSE, candidates=versions, reason=tr('match.title_other_ccli'))
+        return Match(MATCHED, versions[0], reason=tr('match.title'))

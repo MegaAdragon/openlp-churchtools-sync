@@ -5,6 +5,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from .i18n import tr
+
 LOCAL_HOSTS = ('localhost', '127.0.0.1')
 MAX_REDIRECTS = 5
 MAX_FILE_SIZE = 500 * 1024 * 1024
@@ -43,9 +45,9 @@ def base_url(address):
     except ValueError:
         host = None
     if not host or parts.username or any(c.isspace() for c in host):
-        raise ChurchToolsError('That is not a valid ChurchTools address.')
+        raise ChurchToolsError(tr('error.address'))
     if parts.scheme != 'https' and not (parts.scheme == 'http' and host in LOCAL_HOSTS):
-        raise ChurchToolsError('The ChurchTools address has to start with https://.')
+        raise ChurchToolsError(tr('error.https'))
     return '{}://{}{}'.format(parts.scheme, host, ':{}'.format(port) if port else '')
 
 
@@ -59,7 +61,7 @@ class ChurchTools:
         self.base = base_url(address)
         self._token = token.strip()
         if not self._token or not self._token.isascii() or not self._token.isprintable():
-            raise ChurchToolsError('The login token is missing or contains invalid characters.')
+            raise ChurchToolsError(tr('error.token_format'))
         self.timeout = timeout
         self._opener = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=_ssl_context()))
 
@@ -72,17 +74,17 @@ class ChurchTools:
     @staticmethod
     def _explain(error):
         if not isinstance(error, urllib.error.HTTPError):
-            return ChurchToolsError('Could not reach ChurchTools: {}'.format(getattr(error, 'reason', error)))
+            return ChurchToolsError(tr('error.unreachable', reason=getattr(error, 'reason', error)))
         error.close()
         if error.code == 401:
-            return ChurchToolsError('ChurchTools did not accept the login token.')
+            return ChurchToolsError(tr('error.401'))
         if error.code == 403:
-            return ChurchToolsError('This ChurchTools account is not allowed to see that.')
+            return ChurchToolsError(tr('error.403'))
         if error.code == 404:
-            return NotFound('ChurchTools has no such entry.')
+            return NotFound(tr('error.404'))
         if 300 <= error.code < 400:
-            return ChurchToolsError('ChurchTools redirected to another address. Check the address.')
-        return ChurchToolsError('ChurchTools answered with error {}.'.format(error.code))
+            return ChurchToolsError(tr('error.redirect'))
+        return ChurchToolsError(tr('error.code', code=error.code))
 
     def get(self, path, **query):
         url = self.base + '/api' + path
@@ -94,9 +96,9 @@ class ChurchTools:
         except OSError as error:
             raise self._explain(error) from None
         except ValueError:
-            raise ChurchToolsError('The answer did not come from ChurchTools. Check the address.') from None
+            raise ChurchToolsError(tr('error.not_churchtools')) from None
         if not isinstance(body, dict) or 'data' not in body:
-            raise ChurchToolsError('ChurchTools sent an unexpected answer.')
+            raise ChurchToolsError(tr('error.answer'))
         return body['data']
 
     def events(self, start, limit=20, past=False):
@@ -108,7 +110,7 @@ class ChurchTools:
         try:
             return self.get('/events/{:d}/agenda'.format(event_id))
         except NotFound:
-            raise NotFound('This event has no agenda in ChurchTools yet.') from None
+            raise NotFound(tr('error.no_agenda')) from None
 
     def agenda_songs(self, event_id):
         return self.get('/events/{:d}/agenda/songs'.format(event_id))
@@ -125,14 +127,14 @@ class ChurchTools:
         for _ in range(MAX_REDIRECTS):
             scheme, host, _port = _origin(url)
             if scheme != 'https' and not (scheme == 'http' and host in LOCAL_HOSTS):
-                raise ChurchToolsError('The file has no secure address.')
+                raise ChurchToolsError(tr('error.file_address'))
             try:
                 with self._open(url, '*/*') as response, open(target, 'wb') as file:
                     size = 0
                     for block in iter(lambda: response.read(1 << 16), b''):
                         size += len(block)
                         if size > MAX_FILE_SIZE:
-                            raise ChurchToolsError('The file is larger than 500 MB.')
+                            raise ChurchToolsError(tr('error.file_size'))
                         file.write(block)
                     return
             except urllib.error.HTTPError as error:
@@ -143,4 +145,4 @@ class ChurchTools:
                 url = urllib.parse.urljoin(url, location)
             except OSError as error:
                 raise self._explain(error) from None
-        raise ChurchToolsError('The file address leads nowhere.')
+        raise ChurchToolsError(tr('error.file_nowhere'))

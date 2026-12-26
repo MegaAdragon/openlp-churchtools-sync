@@ -5,10 +5,10 @@ from pathlib import PurePath
 from typing import Optional
 
 from .agenda import HEADER, SONG, TEXT, AgendaItem, AttachedFile
+from .i18n import tr
 from .matching import CHOOSE, MATCHED, MISSING, Match
 
 PRESENTATION = 'presentation'
-NOT_LINKED = 'No song is linked in ChurchTools'
 POWERPOINT_TYPES = ('.pptx', '.ppt', '.ppsx', '.pps')
 PRESENTATION_TYPES = POWERPOINT_TYPES + ('.pdf',)
 
@@ -64,16 +64,17 @@ def make_plan(items, files, pool, marker, choices):
             match = pool.find(name or item.title)
             if match.status == MISSING:
                 rows.append(Row(HEADER if item.kind == HEADER else TEXT, item.title, bool(item.title), item,
-                                note=NOT_LINKED + ', and none has this title'))
+                                note=tr('match.not_linked_missing')))
             else:
-                match = Match(match.status, match.song, match.candidates, '{}. {}'.format(match.reason, NOT_LINKED))
+                reason = '{}. {}'.format(match.reason, tr('match.not_linked'))
+                match = Match(match.status, match.song, match.candidates, reason)
                 rows.append(Row(SONG, item.title, True, item, match))
         elif item.kind == SONG:
             match = pool.find(item.title, item.ccli)
             if match.status == CHOOSE:
                 known = [song for song in match.candidates if song.id == choices.get(item.song_id)]
                 if known:
-                    match = Match(MATCHED, known[0], match.candidates, 'Same choice as last time')
+                    match = Match(MATCHED, known[0], match.candidates, tr('match.last_time'))
             rows.append(Row(SONG, item.title, match.status in (MATCHED, CHOOSE), item, match))
         else:
             rows.append(Row(HEADER if item.kind == HEADER else TEXT, item.title, bool(item.title), item))

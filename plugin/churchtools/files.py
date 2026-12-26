@@ -7,6 +7,7 @@ import uuid
 from pathlib import Path
 
 from .client import ChurchToolsError
+from .i18n import tr
 from .plan import POWERPOINT_TYPES, file_type
 
 CONVERSION_TIMEOUT = 180
@@ -28,7 +29,7 @@ on run {sourcePath, sourceName, targetPath}
             end try
             delay 0.2
         end repeat
-        if theDeck is missing value then error "The presentation did not open."
+        if theDeck is missing value then error number 9001
         try
             save theDeck in (POSIX file targetPath) as save as PDF
         on error message
@@ -44,7 +45,7 @@ end run
 def safe_name(name):
     """File names come from ChurchTools, so keep them from leaving the folder."""
     stem = re.sub(r'[^\w .,()&+-]', '_', Path(name.replace('\\', '/')).stem).strip(' .')
-    return stem[:100] or 'Presentation'
+    return stem[:100] or tr('kind.presentation')
 
 
 def prepare_presentation(client, file, folder):
@@ -64,8 +65,7 @@ def prepare_presentation(client, file, folder):
         with download.open('rb') as start:
             # Without the right to see a file, ChurchTools sends a web page instead of an error.
             if not start.read(8).startswith(FIRST_BYTES[kind]):
-                raise ChurchToolsError('ChurchTools did not send a {} file. Check that the account may see '
-                                       'the files of this event.'.format(kind))
+                raise ChurchToolsError(tr('error.wrong_file', kind=kind))
         if kind in POWERPOINT_TYPES:
             powerpoint_to_pdf(download, converted)
         converted.replace(result)
@@ -78,22 +78,23 @@ def prepare_presentation(client, file, folder):
 
 def powerpoint_to_pdf(source, target):
     if sys.platform != 'darwin':
-        raise ChurchToolsError('PowerPoint files can only be converted on a Mac. Attach a PDF instead.')
+        raise ChurchToolsError(tr('error.only_mac'))
     target.touch()
     try:
         done = subprocess.run(['/usr/bin/osascript', '-', str(source), source.name, str(target)],
                               input=CONVERT_SCRIPT, capture_output=True, encoding='utf-8', timeout=CONVERSION_TIMEOUT)
     except subprocess.TimeoutExpired:
-        raise ChurchToolsError('PowerPoint took too long. Check whether it is showing a question.') from None
+        raise ChurchToolsError(tr('error.slow')) from None
     if done.returncode:
         if '-1743' in done.stderr:
-            raise ChurchToolsError('macOS blocks access to PowerPoint. Allow it in System Settings > '
-                                   'Privacy & Security > Automation.')
+            raise ChurchToolsError(tr('error.blocked'))
         if '-1712' in done.stderr:
-            raise ChurchToolsError('PowerPoint did not answer. Check whether it is showing a question.')
-        raise ChurchToolsError('PowerPoint could not convert the file: {}'.format(done.stderr.strip()[-200:]))
+            raise ChurchToolsError(tr('error.no_answer'))
+        if '(9001)' in done.stderr:
+            raise ChurchToolsError(tr('error.not_opened'))
+        raise ChurchToolsError(tr('error.convert', reason=done.stderr.strip()[-200:]))
     if not _is_complete(target):
-        raise ChurchToolsError('PowerPoint did not create a PDF.')
+        raise ChurchToolsError(tr('error.no_pdf'))
 
 
 def _is_complete(path, tries=50):
