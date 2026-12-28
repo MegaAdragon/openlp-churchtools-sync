@@ -26,6 +26,7 @@ presentations. It only reads from ChurchTools.
 3. Pick an event, check the list and press **Import**.
 
 - **Songs** are matched with your OpenLP songs by CCLI number, then by title. Songs that are not in OpenLP are left out.
+  Green means matched, orange means you need to pick a version, red means there is no such song in OpenLP.
 - **Other agenda items** become empty placeholder slides, or slides with their title.
 - **Presentations** go after the agenda item named in **Presentations go to**. PowerPoint files are converted to PDF.
 - **Recurring parts** are items that every service begins or ends with, such as a countdown or welcome slides. Add them to

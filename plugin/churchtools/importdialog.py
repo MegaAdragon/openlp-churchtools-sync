@@ -4,7 +4,7 @@ import logging
 import re
 from datetime import date
 
-from PyQt5 import QtCore, QtWidgets
+from PyQt5 import QtCore, QtGui, QtWidgets
 
 from openlp.core.common.applocation import AppLocation
 from openlp.core.common.registry import Registry
@@ -24,6 +24,29 @@ log = logging.getLogger(__name__)
 THREAD_NAME = 'churchtools'
 KINDS = {HEADER: 'kind.heading', TEXT: 'kind.text', SONG: 'kind.song', PRESENTATION: 'kind.presentation',
          RECURRING: 'kind.recurring'}
+# Each has its own shape too, because not everyone can tell the colors apart. Points are on a grid of 16 x 16.
+SIGNS = {MATCHED: ('#2e9e44', [[(4.5, 8.5), (7, 11), (11.5, 5.5)]]),
+         CHOOSE: ('#e08a00', [[(5.8, 6.2), (6.4, 4.6), (8, 4), (9.6, 4.6), (10.2, 6.2), (8, 8.4), (8, 9.4)],
+                              [(8, 11.9), (8, 12)]]),
+         MISSING: ('#d13438', [[(5.2, 5.2), (10.8, 10.8)], [(10.8, 5.2), (5.2, 10.8)]])}
+
+
+def status_icon(status):
+    """A green tick, an orange question mark or a red cross."""
+    color, lines = SIGNS[status]
+    picture = QtGui.QPixmap(64, 64)
+    picture.fill(QtCore.Qt.transparent)
+    painter = QtGui.QPainter(picture)
+    painter.setRenderHint(QtGui.QPainter.Antialiasing)
+    painter.scale(4, 4)
+    painter.setPen(QtCore.Qt.NoPen)
+    painter.setBrush(QtGui.QColor(color))
+    painter.drawEllipse(QtCore.QRectF(0.5, 0.5, 15, 15))
+    painter.setPen(QtGui.QPen(QtCore.Qt.white, 1.8, QtCore.Qt.SolidLine, QtCore.Qt.RoundCap, QtCore.Qt.RoundJoin))
+    for line in lines:
+        painter.drawPolyline(QtGui.QPolygonF([QtCore.QPointF(x, y) for x, y in line]))
+    painter.end()
+    return QtGui.QIcon(picture)
 
 
 class Job(ThreadWorker):
@@ -222,7 +245,7 @@ class ImportDialog(QtWidgets.QDialog):
         notes = []
         if songs is None:
             notes.append(tr('status.songs_off'))
-        count = {status: sum(row.kind == SONG and row.match.status == status for row in rows)
+        count = {status: sum(row.song_status == status for row in rows)
                  for status in (CHOOSE, MISSING)}
         if count[CHOOSE]:
             notes.append(tr('status.to_choose', count=count[CHOOSE]))
@@ -264,7 +287,10 @@ class ImportDialog(QtWidgets.QDialog):
         if row.kind == SONG:
             note = row.match.reason
             if row.match.candidates:
-                self.table.setCellWidget(number, 2, self._version_box(row))
+                box = self._version_box(row)
+                box.currentIndexChanged.connect(
+                    lambda: self._show_status(number, MATCHED if box.currentData() else CHOOSE))
+                self.table.setCellWidget(number, 2, box)
             elif row.match.song:
                 target = row.match.song.title
         elif row.kind == PRESENTATION:
@@ -277,6 +303,11 @@ class ImportDialog(QtWidgets.QDialog):
         note_cell = QtWidgets.QTableWidgetItem(note)
         note_cell.setToolTip(note)  # it is often longer than the column
         self.table.setItem(number, 3, note_cell)
+        if row.song_status:
+            self._show_status(number, row.song_status)
+
+    def _show_status(self, number, status):
+        self.table.item(number, 3).setIcon(status_icon(status))
 
     @staticmethod
     def _version_box(row):

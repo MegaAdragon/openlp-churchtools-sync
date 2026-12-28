@@ -26,6 +26,11 @@ class Row:
     note: str = ''
     shows_title: bool = False  # for text items, which are otherwise an empty slide
 
+    @property
+    def song_status(self):
+        """MATCHED, CHOOSE or MISSING, or '' if the agenda does not name a song here."""
+        return self.match.status if self.match else ''
+
 
 def song_name(title):
     """The song that a title such as 'Lied - Alpha' or 'Song 2: Alpha' names, or ''."""
@@ -65,7 +70,7 @@ def make_plan(items, files, pool, marker, choices):
             # Without a linked song there is no CCLI number, so only the title can tell.
             match = pool.find(name or item.title)
             if match.status == MISSING:
-                rows.append(Row(HEADER if item.kind == HEADER else TEXT, item.title, bool(item.title), item,
+                rows.append(Row(HEADER if item.kind == HEADER else TEXT, item.title, bool(item.title), item, match,
                                 note=tr('match.not_linked_missing')))
             else:
                 reason = '{}. {}'.format(match.reason, tr('match.not_linked'))

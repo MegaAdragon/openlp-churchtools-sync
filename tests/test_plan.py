@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'plugin'))
 from churchtools import files  # noqa: E402
 from churchtools.agenda import HEADER, SONG, TEXT, AgendaItem, AttachedFile  # noqa: E402
 from churchtools.client import ChurchToolsError  # noqa: E402
-from churchtools.matching import CHOOSE, MATCHED, Song, SongPool  # noqa: E402
+from churchtools.matching import CHOOSE, MATCHED, MISSING, Song, SongPool  # noqa: E402
 from churchtools.plan import PRESENTATION, RECURRING, add_recurring, find_marker, make_plan, song_name  # noqa: E402
 
 SERMON = AttachedFile('900', 'Folien.pptx', 'https://x/900')
@@ -65,8 +65,8 @@ class TestSongsWithoutALink(unittest.TestCase):
         items = [AgendaItem(TEXT, 'Lied - Alpha'), AgendaItem(SONG, 'Alpha'), AgendaItem(TEXT, 'Lied - Silent Night'),
                  AgendaItem(TEXT, 'Lied - Unknown'), AgendaItem(TEXT, 'Alpha')]
         rows = make_plan(items, [], pool, '', {})[0]
-        self.assertEqual([(SONG, MATCHED), (SONG, MATCHED), (SONG, CHOOSE), (TEXT, None), (TEXT, None)],
-                         [(row.kind, row.match and row.match.status) for row in rows])
+        self.assertEqual([(SONG, MATCHED), (SONG, MATCHED), (SONG, CHOOSE), (TEXT, MISSING), (TEXT, '')],
+                         [(row.kind, row.song_status) for row in rows])
         self.assertIn('No song is linked', rows[0].match.reason)
         self.assertTrue(rows[3].ticked and 'No song is linked' in rows[3].note and not rows[4].note)
 
