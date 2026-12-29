@@ -35,6 +35,14 @@ class TestSongPool(unittest.TestCase):
                  Song(2, 'Alpha', '<b>A!</b>', ccli='1111', modified='2025')]
         self.assertEqual(1, self.find(songs, 'Alpha', '1111').song.id)
 
+    def test_lyrics_in_openlps_format_are_compared(self):
+        text = '<song version="1.0"><lyrics><verse type="v" label="1"><![CDATA[{}]]></verse></lyrics></song>'
+        for second, status in (('Und er ist gut', CHOOSE), ('And He is good!', MATCHED)):
+            with self.subTest(second):
+                songs = [Song(1, 'Alpha', text.format('And he is good'), ccli='1111', verse_order='v1'),
+                         Song(2, 'Alpha', text.format(second), ccli='1111', verse_order='v1')]
+                self.assertEqual(status, self.find(songs, 'Alpha', '1111').status)
+
     def test_other_verse_order_is_a_question(self):
         songs = [Song(1, 'Alpha', 'a', ccli='1111', verse_order='v1'),
                  Song(2, 'Alpha', 'a', ccli='1111', verse_order='v2')]

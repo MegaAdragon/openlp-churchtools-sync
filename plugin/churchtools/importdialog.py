@@ -1,7 +1,6 @@
 """The window behind Tools > Import from ChurchTools: pick an event, check the preview, import."""
 import json
 import logging
-import re
 from datetime import date
 
 from PyQt5 import QtCore, QtGui, QtWidgets
@@ -15,8 +14,8 @@ from .agenda import HEADER, SONG, TEXT, load_agenda, read_event, read_files
 from .client import ChurchTools, ChurchToolsError, NotFound
 from .files import prepare_presentation
 from .i18n import tr
-from .matching import CHOOSE, MATCHED, MISSING, SongPool
-from .plan import PRESENTATION, RECURRING, add_recurring, make_plan
+from .matching import CHOOSE, MATCHED, MISSING, SongPool, lyrics_text
+from .plan import PRESENTATION, RECURRING, add_recurring, make_plan, place_presentations
 from .recurringdialog import RecurringDialog
 
 log = logging.getLogger(__name__)
@@ -75,7 +74,9 @@ class ImportDialog(QtWidgets.QDialog):
         self.settings = Registry().get('settings')
         self.client = None
         self.rows = []
+        self.songs_off = False
         self.busy = False
+        self.cancelled = False
         self._setup_ui()
 
     def _setup_ui(self):
@@ -154,13 +155,13 @@ class ImportDialog(QtWidgets.QDialog):
     # Opening and connecting
 
     def open_fresh(self):
-        self.address_edit.setText(self.settings.value('churchtools/address'))
-        self.marker_edit.setText(self.settings.value('churchtools/marker'))
-        self.new_service_box.setChecked(True)
         self.show()
         self.raise_()
         if self.busy:
             return
+        self.address_edit.setText(self.settings.value('churchtools/address'))
+        self.marker_edit.setText(self.settings.value('churchtools/marker'))
+        self.new_service_box.setChecked(True)
         self.past_box.setChecked(False)
         self.show_rows([])
         if self.address_edit.text() and (self.client or keychain.AVAILABLE):
@@ -168,11 +169,18 @@ class ImportDialog(QtWidgets.QDialog):
         else:
             self.say(tr('status.enter_login'))
 
+    def reject(self):
+        """Closing the window also stops an import that is still preparing its presentations."""
+        self.cancelled = True
+        super().reject()
+
     def on_past_clicked(self):
         if self.client:
             self.on_connect()
 
     def on_connect(self):
+        if self.busy:
+            return
         address, typed, previous = self.address_edit.text(), self.token_edit.text().strip(), self.client
         past = self.past_box.isChecked()
         self.event_box.clear()
@@ -197,7 +205,7 @@ class ImportDialog(QtWidgets.QDialog):
 
     def on_connected(self, result):
         self.client, events, is_saved = result
-        self.settings.setValue('churchtools/address', self.address_edit.text().strip())
+        self.settings.setValue('churchtools/address', self.client.base.replace('https://', ''))
         self.token_edit.clear()
         self.token_edit.setPlaceholderText(tr('window.token_saved' if is_saved else 'window.token_kept'))
         for event in events:
@@ -215,11 +223,15 @@ class ImportDialog(QtWidgets.QDialog):
         if marker != self.settings.value('churchtools/marker'):
             self.settings.setValue('churchtools/marker', marker)
             if self.rows:
-                self.load_event()
+                self.read_table()
+                rows, has_marker = place_presentations(self.rows, marker)
+                self.show_rows(rows)
+                self.say_summary(has_marker)
 
     def on_recurring(self):
         if RecurringDialog(self).exec_() and self.rows:
-            self.load_event()
+            self.read_table()
+            self.show_rows(add_recurring([row for row in self.rows if row.kind != RECURRING], recurring.load()))
 
     def load_event(self, *_):
         event_id, client = self.event_box.currentData(), self.client
@@ -241,9 +253,13 @@ class ImportDialog(QtWidgets.QDialog):
         items, files = result
         songs = service.read_songs()
         rows, has_marker = make_plan(items, files, SongPool(songs or []), self.marker_edit.text(), self.choices())
+        self.songs_off = songs is None
         self.show_rows(add_recurring(rows, recurring.load()))
-        notes = []
-        if songs is None:
+        self.say_summary(has_marker)
+
+    def say_summary(self, has_marker):
+        rows, notes = self.rows, []
+        if self.songs_off:
             notes.append(tr('status.songs_off'))
         count = {status: sum(row.song_status == status for row in rows)
                  for status in (CHOOSE, MISSING)}
@@ -314,7 +330,7 @@ class ImportDialog(QtWidgets.QDialog):
         box = QtWidgets.QComboBox()
         box.addItem(tr('row.choose'), None)
         for song in row.match.candidates:
-            first_line = ' '.join(song_text(song).split())[:60]
+            first_line = ' '.join(lyrics_text(song.lyrics).split())[:60]
             box.addItem('{}  [{}]'.format(song.title, song.verse_order or tr('row.no_order')), song.id)
             box.setItemData(box.count() - 1, 'CCLI {}\n{}...'.format(song.ccli or '-', first_line),
                             QtCore.Qt.ToolTipRole)
@@ -356,6 +372,7 @@ class ImportDialog(QtWidgets.QDialog):
     # Import
 
     def on_import(self):
+        self.on_marker_changed()  # on a Mac, clicking a button does not leave the text field
         self.read_table()
         ticked = [row for row in self.rows if row.ticked]
         if not ticked:
@@ -369,7 +386,8 @@ class ImportDialog(QtWidgets.QDialog):
         if files and not service.can_show_pdf():
             self.say(tr('status.no_pdf'))
             return
-        client = self.client
+        client, new_service = self.client, self.new_service_box.isChecked()
+        self.cancelled = False
         folder = AppLocation.get_section_data_path('churchtools') / str(self.event_box.currentData())
 
         def prepare():
@@ -380,11 +398,17 @@ class ImportDialog(QtWidgets.QDialog):
                     ready[file.id] = prepare_presentation(client, file, folder)
                 except ChurchToolsError as error:
                     problems.append((file.id, '{}: {}'.format(file.name, error)))
+                except Exception:
+                    log.exception('A presentation cannot be prepared')
+                    problems.append((file.id, '{}: {}'.format(file.name, tr('error.unexpected'))))
             return ready, problems
         self.run(tr('status.preparing' if files else 'status.importing'), prepare,
-                 lambda result: self.on_prepared(ticked, *result))
+                 lambda result: self.on_prepared(ticked, new_service, *result))
 
-    def on_prepared(self, ticked, ready, problems):
+    def on_prepared(self, ticked, new_service, ready, problems):
+        if self.cancelled:
+            self.say(tr('status.nothing_imported'))
+            return
         if problems:
             failed = {file_id for file_id, _ in problems}
             for row in self.rows:
@@ -394,16 +418,24 @@ class ImportDialog(QtWidgets.QDialog):
             self.say(tr('status.problems', problems='\n'.join(text for _, text in problems)))
             return
         manager = Registry().get('service_manager')
-        if self.new_service_box.isChecked() and manager.service_items:
+        if new_service and manager.service_items:
             if manager.on_new_service_clicked() is False:
                 self.say(tr('status.nothing_imported'))
                 return
+        elif new_service:
+            # An emptied service still has its file name, and saving would overwrite that file.
+            manager.new_file()
         choices, left_out = self.choices(), []
         application = Registry().get('application')
         application.set_busy_cursor()
         try:
             for row in ticked:
-                if not self._add(row, ready):
+                try:
+                    added = self._add(row, ready)
+                except Exception:  # the rest of the service should still arrive
+                    log.exception('An item cannot be added')
+                    added = False
+                if not added:
                     left_out.append(row.title)
                 elif row.kind == SONG and row.match.candidates and row.item.song_id:
                     choices[row.item.song_id] = row.match.song.id
@@ -455,16 +487,11 @@ class ImportDialog(QtWidgets.QDialog):
         self._update_buttons()
 
     def _update_buttons(self):
-        for widget in (self.connect_button, self.event_box, self.past_box, self.marker_edit, self.table,
-                       self.new_service_box, self.recurring_button):
+        for widget in (self.address_edit, self.token_edit, self.connect_button, self.event_box, self.past_box,
+                       self.marker_edit, self.table, self.new_service_box, self.recurring_button):
             widget.setEnabled(not self.busy)
         for button in (self.up_button, self.down_button, self.import_button):
             button.setEnabled(not self.busy and bool(self.rows))
 
     def say(self, message):
         self.status_label.setText(message)
-
-
-def song_text(song):
-    """The words of a song without OpenLP's markup, to tell versions apart."""
-    return re.sub(r'<[^>]*>', ' ', song.lyrics.replace('<![CDATA[', ' ').replace(']]>', ' '))

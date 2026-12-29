@@ -47,6 +47,12 @@ class FakeChurchTools(BaseHTTPRequestHandler):
             self.send_header('Location', '/api/page' if self.path == '/file' else 'http://' + other + '/open')
             self.end_headers()
             return
+        elif self.path == '/file-cut-off':
+            self.send_response(200)
+            self.send_header('Content-Length', '1000')
+            self.end_headers()
+            self.wfile.write(b'%PDF')
+            return
         elif self.path == '/api/page':
             code, body = 200, b'<html>'
         elif self.path in ANSWERS:
@@ -110,6 +116,15 @@ class TestChurchTools(unittest.TestCase):
             self.assertEqual(b'None', target.read_bytes())
             with self.assertRaisesRegex(ChurchToolsError, 'secure'):
                 self.client.download('http://example.org/file', target)
+
+    def test_incomplete_download_is_noticed(self):
+        with tempfile.TemporaryDirectory() as folder, self.assertRaisesRegex(ChurchToolsError, 'completely'):
+            self.client.download(self.address + '/file-cut-off', Path(folder) / 'file')
+
+    def test_odd_file_address_is_explained(self):
+        for url in (self.address + '/a file', 'https://example.org:port/file'):
+            with self.subTest(url), tempfile.TemporaryDirectory() as folder, self.assertRaises(ChurchToolsError):
+                self.client.download(url, Path(folder) / 'file')
 
     def test_files(self):
         file = {'domainType': 'file', 'domainIdentifier': '9', 'title': 'a.pptx', 'frontendUrl': 'https://x/9'}

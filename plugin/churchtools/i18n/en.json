@@ -10,6 +10,7 @@
   "error.convert": "PowerPoint could not convert the file: {reason}",
   "error.enter_token": "Enter the login token.",
   "error.file_address": "The file has no secure address.",
+  "error.file_cut_off": "The file did not arrive completely. Try again.",
   "error.file_missing": "These files are missing: {files}",
   "error.file_nowhere": "The file address leads nowhere.",
   "error.file_size": "The file is larger than 500 MB.",

@@ -53,7 +53,7 @@ def find_marker(items, marker):
     for pattern in (r'\b{}\b', r'{}'):
         for word in words:
             for position, item in enumerate(items):
-                if item.kind != SONG and re.search(pattern.format(re.escape(word)), item.title.casefold()):
+                if item.kind in (HEADER, TEXT) and re.search(pattern.format(re.escape(word)), item.title.casefold()):
                     return position
     return None
 
@@ -88,10 +88,25 @@ def make_plan(items, files, pool, marker, choices):
     # An attached PDF is often a song sheet or a rota, so only PowerPoint files are ticked from the start.
     presentations = [Row(PRESENTATION, file.name, file_type(file) in POWERPOINT_TYPES, file=file)
                      for file in files if file_type(file) in PRESENTATION_TYPES]
-    position = find_marker(items, marker)
-    after = len(rows) if position is None else position + 1
-    rows[after:after] = presentations
-    return rows, position is not None
+    return place_presentations(rows + presentations, marker)
+
+
+def place_presentations(rows, marker):
+    """
+    Move the presentations behind the marker, or behind the agenda if there is none. Everything else stays in order.
+
+    :return: the rows, and whether the marker was found
+    """
+    presentations = [row for row in rows if row.kind == PRESENTATION]
+    rows = [row for row in rows if row.kind != PRESENTATION]
+    position = find_marker(rows, marker)
+    if position is not None:
+        after = position + 1
+    else:
+        after = len(rows)
+        while after and rows[after - 1].kind == RECURRING:
+            after -= 1
+    return rows[:after] + presentations + rows[after:], position is not None
 
 
 def add_recurring(rows, parts):

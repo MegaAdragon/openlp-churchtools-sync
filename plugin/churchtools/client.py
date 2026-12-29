@@ -1,4 +1,5 @@
 """Reads events, agendas and attached files from ChurchTools. Only ever sends GET requests."""
+import http.client
 import json
 import ssl
 import urllib.error
@@ -93,7 +94,7 @@ class ChurchTools:
         try:
             with self._open(url, 'application/json') as response:
                 body = json.loads(response.read().decode('utf-8'))
-        except OSError as error:
+        except (OSError, http.client.HTTPException) as error:
             raise self._explain(error) from None
         except ValueError:
             raise ChurchToolsError(tr('error.not_churchtools')) from None
@@ -125,7 +126,10 @@ class ChurchTools:
         redirects, but only ChurchTools itself gets the token.
         """
         for _ in range(MAX_REDIRECTS):
-            scheme, host, _port = _origin(url)
+            try:
+                scheme, host, _port = _origin(url)
+            except ValueError:
+                raise ChurchToolsError(tr('error.file_address')) from None
             if scheme != 'https' and not (scheme == 'http' and host in LOCAL_HOSTS):
                 raise ChurchToolsError(tr('error.file_address'))
             try:
@@ -136,6 +140,9 @@ class ChurchTools:
                         if size > MAX_FILE_SIZE:
                             raise ChurchToolsError(tr('error.file_size'))
                         file.write(block)
+                    # Python does not mind when the connection ends early.
+                    if response.length:
+                        raise ChurchToolsError(tr('error.file_cut_off'))
                     return
             except urllib.error.HTTPError as error:
                 location = error.headers.get('Location')
@@ -143,6 +150,6 @@ class ChurchTools:
                     raise self._explain(error) from None
                 error.close()
                 url = urllib.parse.urljoin(url, location)
-            except OSError as error:
+            except (OSError, http.client.HTTPException) as error:
                 raise self._explain(error) from None
         raise ChurchToolsError(tr('error.file_nowhere'))

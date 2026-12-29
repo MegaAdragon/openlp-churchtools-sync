@@ -50,8 +50,9 @@ def clean_title(text):
     return ' '.join(re.sub(r'[\W_]+', ' ', text).split())
 
 
-def _clean_lyrics(text):
-    return clean_title(re.sub(r'<[^>]*>', ' ', text))
+def lyrics_text(lyrics):
+    """The words of a song without OpenLP's markup. They are inside <![CDATA[...]]>, which looks like one long tag."""
+    return re.sub(r'<[^>]*>', ' ', lyrics.replace('<![CDATA[', ' ').replace(']]>', ' '))
 
 
 def _versions(songs):
@@ -61,7 +62,7 @@ def _versions(songs):
     """
     texts = defaultdict(list)
     for song in songs:
-        texts[_clean_lyrics(song.lyrics)].append(song)
+        texts[clean_title(lyrics_text(song.lyrics))].append(song)
     result = []
     for copies in texts.values():
         orders = defaultdict(list)

@@ -10,8 +10,11 @@ AVAILABLE = sys.platform == 'darwin'
 
 
 def _security(*arguments, commands=None):
-    return subprocess.run(['/usr/bin/security', *arguments], input=commands, capture_output=True, encoding='utf-8',
-                          timeout=60)
+    command = ['/usr/bin/security', *arguments]
+    try:
+        return subprocess.run(command, input=commands, capture_output=True, encoding='utf-8', timeout=60)
+    except subprocess.TimeoutExpired:  # nobody answered the question of macOS
+        return subprocess.CompletedProcess(command, 1, '', '')
 
 
 def save_token(host, token, keychain=''):

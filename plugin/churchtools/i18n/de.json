@@ -10,6 +10,7 @@
   "error.convert": "PowerPoint konnte die Datei nicht umwandeln: {reason}",
   "error.enter_token": "Bitte das Login-Token eingeben.",
   "error.file_address": "Die Datei hat keine sichere Adresse.",
+  "error.file_cut_off": "Die Datei ist nicht vollständig angekommen. Versuche es noch einmal.",
   "error.file_missing": "Diese Dateien fehlen: {files}",
   "error.file_nowhere": "Die Adresse der Datei führt ins Leere.",
   "error.file_size": "Die Datei ist größer als 500 MB.",

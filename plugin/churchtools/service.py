@@ -74,7 +74,9 @@ def add_text(title):
     xml = CustomXML()
     xml.add_verse_to_lyrics('custom', '1', title)
     text = str(xml.extract_xml(), 'utf-8')
-    slide = next((slide for slide in plugin.db_manager.get_all_objects(CustomSlide, CustomSlide.title == title)), None)
+    # Another slide can have the same title and say something else.
+    slide = next((slide for slide in plugin.db_manager.get_all_objects(CustomSlide, CustomSlide.title == title)
+                  if slide.text == text), None)
     if slide is None:
         slide = CustomSlide(title=title, text=text, credits='', theme_name='')
         if not plugin.db_manager.save_object(slide):
