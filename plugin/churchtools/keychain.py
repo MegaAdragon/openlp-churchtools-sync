@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Dominik Zipperle
+# SPDX-License-Identifier: GPL-3.0-or-later
 """
 Keeps the login token in the macOS keychain. OpenLP's own settings are a plain text file that ends up in backups.
 """

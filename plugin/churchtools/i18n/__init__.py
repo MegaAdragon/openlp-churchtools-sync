@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Dominik Zipperle
+# SPDX-License-Identifier: GPL-3.0-or-later
 """
 The add-on's own words, one file per language next to this one. en.json is complete; other languages may have gaps.
 

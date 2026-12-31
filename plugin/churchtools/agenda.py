@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Dominik Zipperle
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Turns ChurchTools' answers into a plain list of what happens in the service."""
 from dataclasses import dataclass
 from datetime import datetime

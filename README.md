@@ -49,3 +49,7 @@ the add-on again and repeat the steps above.
 - **Presentations** go after the agenda item named in **Presentations go to**. PowerPoint files are converted to PDF.
 - **Recurring parts** are items that every service begins or ends with, such as a countdown or welcome slides. Add them to
   a service once, then select them under **Recurring parts**.
+
+## License
+
+Copyright 2026 Dominik Zipperle. Licensed under the [GNU General Public License](LICENSE), version 3 or later.

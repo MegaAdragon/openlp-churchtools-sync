@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Dominik Zipperle
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Reads events, agendas and attached files from ChurchTools. Only ever sends GET requests."""
 import http.client
 import json

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Dominik Zipperle
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The window where the operator picks what every service begins and ends with."""
 from PyQt5 import QtCore, QtWidgets
 

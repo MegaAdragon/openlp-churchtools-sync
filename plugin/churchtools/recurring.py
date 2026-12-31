@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Dominik Zipperle
+# SPDX-License-Identifier: GPL-3.0-or-later
 """
 The parts that every service has, such as a countdown and welcome slides: which ones, their files, and adding them.
 

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Dominik Zipperle
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The window behind Tools > Import from ChurchTools: pick an event, check the preview, import."""
 import json
 import logging

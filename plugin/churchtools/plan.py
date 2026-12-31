@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Dominik Zipperle
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Decides what the import window offers for each agenda item, and where presentations go."""
 import re
 from dataclasses import dataclass

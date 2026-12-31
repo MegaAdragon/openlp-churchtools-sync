@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Dominik Zipperle
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Downloads attached presentations and turns PowerPoint files into PDFs, which OpenLP can show on any computer."""
 import re
 import subprocess
