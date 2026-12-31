@@ -39,7 +39,7 @@ class TestPlan(unittest.TestCase):
         others = [AttachedFile('1', 'Noten.pdf', ''), AttachedFile('2', 'Bild.jpg', '')]
         rows, found = make_plan(items, [SERMON] + others, SongPool([]), 'Predigt', {})
         self.assertTrue(found)
-        self.assertEqual([(TEXT, 'Predigt', True), (PRESENTATION, 'Folien.pptx', True),
+        self.assertEqual([(TEXT, 'Predigt', True), (PRESENTATION, 'Folien.pptx', False),
                           (PRESENTATION, 'Noten.pdf', False), (TEXT, 'Segen', True)],
                          [(row.kind, row.title, row.ticked) for row in rows])
 
@@ -82,7 +82,7 @@ class TestMovingPresentations(unittest.TestCase):
             with self.subTest(marker):
                 rows, has_marker = place_presentations(rows, marker)
                 self.assertEqual((found, titles), (has_marker, [row.title for row in rows]))
-        self.assertEqual(['Segen'], [row.title for row in rows if not row.ticked])
+        self.assertEqual(['Folien.pptx', 'Segen'], sorted(row.title for row in rows if not row.ticked))
 
 
 class TestSongsWithoutALink(unittest.TestCase):
@@ -107,7 +107,7 @@ class TestRecurring(unittest.TestCase):
     def test_parts_surround_the_agenda(self):
         parts = {'beginning': [mock.Mock(title='Countdown.mp4')], 'end': [mock.Mock(title='Tschüss')]}
         rows = add_recurring(make_plan([AgendaItem(TEXT, 'Segen')], [SERMON], SongPool([]), '', {})[0], parts)
-        self.assertEqual([(RECURRING, 'Countdown.mp4', True), (TEXT, 'Segen', True), (PRESENTATION, 'Folien.pptx', True),
+        self.assertEqual([(RECURRING, 'Countdown.mp4', True), (TEXT, 'Segen', True), (PRESENTATION, 'Folien.pptx', False),
                           (RECURRING, 'Tschüss', True)], [(row.kind, row.title, row.ticked) for row in rows])
 
 

@@ -10,7 +10,7 @@ presentations. It only reads from ChurchTools.
 - OpenLP 3.1 (only tested on macOS). On other systems, the login token is not saved and PowerPoint files cannot be
   converted.
 - A ChurchTools account that can view events, agendas, songs and event files
-- PowerPoint, only if you attach PowerPoint files to events
+- PowerPoint, only if you want to convert PowerPoint files that are attached to events
 
 ## Install
 
@@ -48,7 +48,8 @@ the add-on again and repeat the steps above.
 - **To choose or correct a song**, type a part of its OpenLP title in the row and pick it from the list. The next import
   remembers it, except for agenda items that have no song linked in ChurchTools.
 - **Other agenda items** become empty placeholder slides, or slides with their title.
-- **Presentations** go after the agenda item named in **Presentations go to**. PowerPoint files are converted to PDF.
+- **Presentations** go after the agenda item named in **Presentations go to**. They are only imported if you tick them.
+  A ticked PowerPoint file is converted to PDF with PowerPoint, which does not work reliably yet. Attaching a PDF is safer.
 - **Recurring parts** are items that every service begins or ends with, such as a countdown or welcome slides. Add them to
   a service once, then select them under **Recurring parts**.
 

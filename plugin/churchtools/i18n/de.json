@@ -62,6 +62,7 @@
   "row.empty_slide": "Leere Folie",
   "row.no_order": "keine Versfolge",
   "row.pdf": "Präsentation (PDF)",
+  "row.powerpoint": "Unzuverlässig: anhaken, um sie mit PowerPoint umzuwandeln.",
   "row.search": "In OpenLP suchen",
   "row.text_slide": "Folie mit diesem Text",
   "status.added": "In den Ablauf übernommen: {count}.",
