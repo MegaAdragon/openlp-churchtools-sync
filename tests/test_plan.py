@@ -1,7 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Dominik Zipperle
 # SPDX-License-Identifier: GPL-3.0-or-later
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -126,12 +128,65 @@ class TestFiles(unittest.TestCase):
                          self.prepare(AttachedFile('../1', '../../etc/passwd.pdf', ''), b'%PDF-1'))
 
     def test_powerpoint_is_converted(self):
-        with mock.patch.object(files, 'powerpoint_to_pdf', lambda source, target: target.write_bytes(b'%PDF-2')):
+        with mock.patch.object(files, 'powerpoint_to_pdf', lambda source, target, _: target.write_bytes(b'%PDF-2')):
             self.assertEqual(('Folien.pdf', b'%PDF-2', True), self.prepare(SERMON, b'PK..'))
 
     def test_web_page_instead_of_a_file(self):
         with self.assertRaisesRegex(ChurchToolsError, 'may see'):
             self.prepare(SERMON, b'<html>')
+
+
+class TestPowerPointProblems(unittest.TestCase):
+    """A shell script takes the place of osascript."""
+    FILES = [AttachedFile('1', 'One.pptx', ''), AttachedFile('2', 'Two.pptx', ''), AttachedFile('3', 'Three.pdf', '')]
+
+    def prepare(self, script, is_cancelled=lambda: False, limit=20):
+        reports, started, popen = [], [], subprocess.Popen
+
+        def fake(command, **options):
+            started.append(command)
+            return popen(['/bin/sh', '-c', script] + command[1:], **options)
+        client = mock.Mock(download=lambda url, target: target.write_bytes(
+            b'%PDF-1' if target.suffix == '.pdf' else b'PK..'))
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(files.subprocess, 'Popen', fake), \
+                mock.patch.object(files, 'CONVERSION_TIMEOUT', limit), mock.patch.object(files.sys, 'platform', 'darwin'):
+            ready = files.prepare_all(client, self.FILES, folder, lambda *report: reports.append(report), is_cancelled)
+        problems = {file.name: text for file, state, text in reports if state == files.FAILED}
+        return sorted(path.name for path in ready.values()), problems, len(started)
+
+    def test_success(self):
+        ready, problems, _ = self.prepare('cat > /dev/null; echo %%EOF > "$3"')
+        self.assertEqual((['One.pdf', 'Three.pdf', 'Two.pdf'], {}), (ready, problems))
+
+    def test_no_permission_is_explained_and_not_tried_again(self):
+        ready, problems, started = self.prepare('cat > /dev/null; echo "execution error: No. (-1743)" >&2; exit 1')
+        self.assertEqual((['Three.pdf'], 1), (ready, started))
+        self.assertEqual({'One.pptx', 'Two.pptx'}, set(problems))
+        self.assertIn('Automation', problems['Two.pptx'])
+
+    def test_a_bad_file_does_not_stop_the_next_one(self):
+        _, problems, started = self.prepare('cat > /dev/null; echo "execution error: Odd file (-50)" >&2; exit 1')
+        self.assertEqual(2, started)
+        self.assertIn('Odd file', problems['One.pptx'])
+
+    def test_no_answer_ends_by_itself(self):
+        begin = time.monotonic()
+        ready, problems, started = self.prepare('exec sleep 60', limit=0.5)
+        self.assertEqual((['Three.pdf'], 1), (ready, started))
+        self.assertIn('too long', problems['One.pptx'])
+        self.assertLess(time.monotonic() - begin, 10)
+
+    def test_cancel_does_not_wait(self):
+        begin = time.monotonic()
+        ready, _, _ = self.prepare('exec sleep 60', is_cancelled=lambda: time.monotonic() - begin > 0.5)
+        self.assertEqual([], ready)
+        self.assertLess(time.monotonic() - begin, 10)
+
+    def test_only_a_missing_presentation_is_waited_for(self):
+        """The script used to try 300 times without the permission, and then named another reason."""
+        script = files.CONVERT_SCRIPT
+        self.assertLess(script.index('count presentations'), script.index('open (POSIX'))
+        self.assertIn('if code is in {-1743, -1712, -600, -609} then error', script)
 
 
 if __name__ == '__main__':

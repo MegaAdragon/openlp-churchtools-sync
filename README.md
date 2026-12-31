@@ -49,7 +49,10 @@ the add-on again and repeat the steps above.
   remembers it, except for agenda items that have no song linked in ChurchTools.
 - **Other agenda items** become empty placeholder slides, or slides with their title.
 - **Presentations** go after the agenda item named in **Presentations go to**. They are only imported if you tick them.
-  A ticked PowerPoint file is converted to PDF with PowerPoint, which does not work reliably yet. Attaching a PDF is safer.
+  A ticked PowerPoint file is converted to PDF with PowerPoint. A window shows each step and any error, and you can try
+  again, import without that file, or cancel. Attaching a PDF is safer.
+- **The first conversion** needs a permission: macOS asks whether OpenLP may control PowerPoint. If you declined, switch on
+  Microsoft PowerPoint under OpenLP in **System Settings > Privacy & Security > Automation**.
 - **Recurring parts** are items that every service begins or ends with, such as a countdown or welcome slides. Add them to
   a service once, then select them under **Recurring parts**.
 

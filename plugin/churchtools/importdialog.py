@@ -9,21 +9,20 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 
 from openlp.core.common.applocation import AppLocation
 from openlp.core.common.registry import Registry
-from openlp.core.threading import ThreadWorker, run_thread
 
 from . import keychain, recurring, service
 from .agenda import HEADER, SONG, TEXT, load_agenda, read_event, read_files
 from .client import ChurchTools, ChurchToolsError, NotFound
-from .files import prepare_presentation
 from .i18n import tr
+from .jobs import Job, run_job
 from .matching import CHOOSE, MATCHED, MISSING, Match, SongPool
 from .plan import POWERPOINT_TYPES, PRESENTATION, RECURRING, add_recurring, file_type, make_plan, place_presentations
+from .presentationdialog import PresentationDialog
 from .recurringdialog import RecurringDialog
 from .songbox import SongBox, song_entries
 
 log = logging.getLogger(__name__)
 
-THREAD_NAME = 'churchtools'
 EMPTY_SLIDE, TEXT_SLIDE = 'empty', 'text'
 KINDS = {HEADER: 'kind.heading', TEXT: 'kind.text', SONG: 'kind.song', PRESENTATION: 'kind.presentation',
          RECURRING: 'kind.recurring'}
@@ -52,26 +51,6 @@ def status_icon(status):
     return QtGui.QIcon(picture)
 
 
-class Job(ThreadWorker):
-    """Runs one function in the background, so that OpenLP stays usable meanwhile."""
-    finished = QtCore.pyqtSignal(object)
-    failed = QtCore.pyqtSignal(str)
-
-    def __init__(self, function):
-        super().__init__()
-        self.function = function
-
-    def start(self):
-        try:
-            self.finished.emit(self.function())
-        except ChurchToolsError as error:
-            self.failed.emit(str(error))
-        except Exception:
-            log.exception('The ChurchTools import failed')
-            self.failed.emit(tr('error.unexpected'))
-        self.quit.emit()
-
-
 class ImportDialog(QtWidgets.QDialog):
     def __init__(self, parent):
         super().__init__(parent)
@@ -83,7 +62,6 @@ class ImportDialog(QtWidgets.QDialog):
         self.has_marker = True
         self.songs_off = False
         self.busy = False
-        self.cancelled = False
         self._setup_ui()
 
     def _setup_ui(self):
@@ -175,11 +153,6 @@ class ImportDialog(QtWidgets.QDialog):
             self.on_connect()
         else:
             self.say(tr('status.enter_login'))
-
-    def reject(self):
-        """Closing the window also stops an import that is still preparing its presentations."""
-        self.cancelled = True
-        super().reject()
 
     def on_past_clicked(self):
         if self.client:
@@ -407,37 +380,23 @@ class ImportDialog(QtWidgets.QDialog):
         if files and not service.can_show_pdf():
             self.say(tr('status.no_pdf'))
             return
-        client, new_service = self.client, self.new_service_box.isChecked()
-        self.cancelled = False
-        folder = AppLocation.get_section_data_path('churchtools') / str(self.event_box.currentData())
+        ready, skipped = {}, []
+        if files:
+            folder = AppLocation.get_section_data_path('churchtools') / str(self.event_box.currentData())
+            dialog = PresentationDialog(self, self.client, files, folder)
+            if not dialog.exec_():
+                self.say(tr('status.nothing_imported'))
+                return
+            ready = dialog.ready
+            skipped = [file.name for file in files if file.id not in ready]
+            ticked = [row for row in ticked if not row.file or row.file.id in ready]
+            if not ticked:
+                self.say(tr('status.nothing_imported'))
+                return
+        self.add_to_service(ticked, ready, skipped)
 
-        def prepare():
-            """Do everything that can fail before the service changes."""
-            ready, problems = {}, []
-            for file in files:
-                try:
-                    ready[file.id] = prepare_presentation(client, file, folder)
-                except ChurchToolsError as error:
-                    problems.append((file.id, '{}: {}'.format(file.name, error)))
-                except Exception:
-                    log.exception('A presentation cannot be prepared')
-                    problems.append((file.id, '{}: {}'.format(file.name, tr('error.unexpected'))))
-            return ready, problems
-        self.run(tr('status.preparing' if files else 'status.importing'), prepare,
-                 lambda result: self.on_prepared(ticked, new_service, *result))
-
-    def on_prepared(self, ticked, new_service, ready, problems):
-        if self.cancelled:
-            self.say(tr('status.nothing_imported'))
-            return
-        if problems:
-            failed = {file_id for file_id, _ in problems}
-            for row in self.rows:
-                if row.file and row.file.id in failed:
-                    row.ticked = False
-            self.show_rows(self.rows)
-            self.say(tr('status.problems', problems='\n'.join(text for _, text in problems)))
-            return
+    def add_to_service(self, ticked, ready, skipped):
+        new_service = self.new_service_box.isChecked()
         manager = Registry().get('service_manager')
         if new_service and manager.service_items:
             if manager.on_new_service_clicked() is False:
@@ -466,7 +425,9 @@ class ImportDialog(QtWidgets.QDialog):
         # A second click should not add everything twice.
         self.show_rows([])
         done = tr('status.added', count=len(ticked) - len(left_out))
-        self.say(done + (' ' + tr('status.left_out', titles=', '.join(left_out)) if left_out else ''))
+        for key, titles in (('status.left_out', left_out), ('status.skipped', skipped)):
+            done += ' ' + tr(key, titles=', '.join(titles)) if titles else ''
+        self.say(done)
 
     @staticmethod
     def _add(row, ready):
@@ -489,9 +450,7 @@ class ImportDialog(QtWidgets.QDialog):
         job = Job(function)
         job.finished.connect(self._on_job_finished)
         job.failed.connect(self._on_job_failed)
-        # Each needs its own name, because OpenLP forgets the last one only a moment after it is done.
-        self._jobs = getattr(self, '_jobs', 0) + 1
-        run_thread(job, '{}_{}'.format(THREAD_NAME, self._jobs))
+        run_job(job)
 
     @QtCore.pyqtSlot(object)
     def _on_job_finished(self, result):
