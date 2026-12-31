@@ -7,16 +7,34 @@ presentations. It only reads from ChurchTools.
 
 ## Requirements
 
-- OpenLP 3.1 on macOS
+- OpenLP 3.1 (only tested on macOS). On other systems, the login token is not saved and PowerPoint files cannot be
+  converted.
 - A ChurchTools account that can view events, agendas, songs and event files
 - PowerPoint, only if you attach PowerPoint files to events
 
 ## Install
 
-1. Quit OpenLP.
-2. Copy `plugin/churchtools` into `~/Library/Application Support/openlp/Data/contrib/plugins/`. Create the folder if it
-   does not exist.
+1. Download this repository as a ZIP file (**Code > Download ZIP**) and unpack it, or clone it:
+
+   ```bash
+   git clone https://github.com/MegaAdragon/openlp-churchtools-sync.git
+   ```
+
+2. Quit OpenLP and install the add-on:
+   - **macOS:** run `sh install.sh` in the downloaded folder, as the user who runs OpenLP.
+   - **Other systems, or without the script:** copy the folder `plugin/churchtools` into OpenLP's plugin folder. Create the
+     plugin folder if it does not exist.
+
+     | System  | Plugin folder                                                |
+     |---------|--------------------------------------------------------------|
+     | macOS   | `~/Library/Application Support/openlp/Data/contrib/plugins`  |
+     | Windows | `%APPDATA%\openlp\data\contrib\plugins`                      |
+     | Linux   | `~/.local/share/openlp/contrib/plugins`                      |
+
 3. Start OpenLP.
+
+To update a clone on macOS, quit OpenLP and run `sh install.sh` again. It gets the newest version first. Otherwise download
+the add-on again and repeat the steps above.
 
 ## Use
 
