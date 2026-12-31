@@ -98,9 +98,8 @@ def make_plan(items, files, pool, marker, choices):
             rows.append(Row(SONG, item.title, match.status in (MATCHED, CHOOSE), item, match))
         else:
             rows.append(Row(HEADER if item.kind == HEADER else TEXT, item.title, bool(item.title), item))
-    # An attached PDF is often a song sheet or a rota, so only PowerPoint files are ticked from the start.
-    presentations = [Row(PRESENTATION, file.name, file_type(file) in POWERPOINT_TYPES, file=file)
-                     for file in files if file_type(file) in PRESENTATION_TYPES]
+    # The operator has to tick these: a PDF is often a song sheet or a rota, and converting a PowerPoint file can fail.
+    presentations = [Row(PRESENTATION, file.name, file=file) for file in files if file_type(file) in PRESENTATION_TYPES]
     return place_presentations(rows + presentations, marker)
 
 

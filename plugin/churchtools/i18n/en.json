@@ -62,6 +62,7 @@
   "row.empty_slide": "Empty slide",
   "row.no_order": "no verse order",
   "row.pdf": "Presentation (PDF)",
+  "row.powerpoint": "Unreliable: tick to convert it with PowerPoint.",
   "row.search": "Search OpenLP",
   "row.text_slide": "Slide with this text",
   "status.added": "Added to the service: {count}.",

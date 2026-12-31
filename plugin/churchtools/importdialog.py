@@ -17,7 +17,7 @@ from .client import ChurchTools, ChurchToolsError, NotFound
 from .files import prepare_presentation
 from .i18n import tr
 from .matching import CHOOSE, MATCHED, MISSING, Match, SongPool
-from .plan import PRESENTATION, RECURRING, add_recurring, make_plan, place_presentations
+from .plan import POWERPOINT_TYPES, PRESENTATION, RECURRING, add_recurring, file_type, make_plan, place_presentations
 from .recurringdialog import RecurringDialog
 from .songbox import SongBox, song_entries
 
@@ -310,6 +310,8 @@ class ImportDialog(QtWidgets.QDialog):
             self.table.setCellWidget(number, 2, box)
         elif row.kind == PRESENTATION:
             target = tr('row.pdf')
+            if file_type(row.file) in POWERPOINT_TYPES:
+                note = tr('row.powerpoint')
         elif row.kind == RECURRING:
             target = recurring.plugin_title(row.element.plugin)
         elif row.title:
