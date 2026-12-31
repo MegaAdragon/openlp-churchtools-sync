@@ -18,7 +18,7 @@ from .importdialog import ImportDialog
 Settings.extend_default_settings({
     'churchtools/status': PluginStatus.Active,
     'churchtools/address': '',
-    'churchtools/marker': 'Predigt',
+    'churchtools/marker': 'Predigt, Sermon',
     'churchtools/choices': '{}'})
 
 

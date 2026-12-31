@@ -209,7 +209,7 @@ class ImportDialog(QtWidgets.QDialog):
         self.token_edit.clear()
         self.token_edit.setPlaceholderText(tr('window.token_saved' if is_saved else 'window.token_kept'))
         for event in events:
-            when = event.start.strftime('%d.%m.%Y %H:%M  ') if event.start else ''
+            when = QtCore.QLocale().toString(event.start, QtCore.QLocale.ShortFormat) + '  ' if event.start else ''
             self.event_box.addItem(when + event.name, event.id)
         if events:
             self.load_event()
