@@ -8,7 +8,7 @@ from typing import Any, Optional
 
 from .agenda import HEADER, SONG, TEXT, AgendaItem, AttachedFile
 from .i18n import tr
-from .matching import CHOOSE, MATCHED, MISSING, Match
+from .matching import CHOOSE, MATCHED, MISSING, Match, clean_title
 
 PRESENTATION, RECURRING = 'presentation', 'recurring'
 PARTS = BEGINNING, END = 'beginning', 'end'
@@ -23,9 +23,9 @@ class Row:
     ticked: bool = False
     item: Optional[AgendaItem] = None
     match: Optional[Match] = None
+    picked: bool = False  # the operator chose the song in this window
     file: Optional[AttachedFile] = None
     element: Any = None  # of a recurring part
-    note: str = ''
     shows_title: bool = False  # for text items, which are otherwise an empty slide
 
     @property
@@ -60,9 +60,21 @@ def find_marker(items, marker):
     return None
 
 
+def earlier_choice(pool, match, choice):
+    """
+    The song that the operator picked in an earlier import, or None if it is gone.
+
+    OpenLP can give the id of a deleted song to a new one, so the title has to be the same too. Older versions of this
+    add-on did not save the title. Their choices only count among the songs that were found.
+    """
+    song_id, title = choice
+    return next((song for song in pool.songs if song.id == song_id and
+                 (song in match.candidates or title and clean_title(song.title) == clean_title(title))), None)
+
+
 def make_plan(items, files, pool, marker, choices):
     """
-    :param choices: the versions the operator picked in earlier imports, as {ChurchTools song id: OpenLP song id}
+    :param choices: the operator's picks in earlier imports, as {ChurchTools song id: (OpenLP song id, its title)}
     :return: the rows, and whether the marker was found
     """
     rows = []
@@ -72,18 +84,17 @@ def make_plan(items, files, pool, marker, choices):
             # Without a linked song there is no CCLI number, so only the title can tell.
             match = pool.find(name or item.title)
             if match.status == MISSING:
-                rows.append(Row(HEADER if item.kind == HEADER else TEXT, item.title, bool(item.title), item, match,
-                                note=tr('match.not_linked_missing')))
+                match = Match(MISSING, reason=tr('match.not_linked_missing'))
+                rows.append(Row(HEADER if item.kind == HEADER else TEXT, item.title, bool(item.title), item, match))
             else:
                 reason = '{}. {}'.format(match.reason, tr('match.not_linked'))
                 match = Match(match.status, match.song, match.candidates, reason)
                 rows.append(Row(SONG, item.title, True, item, match))
         elif item.kind == SONG:
             match = pool.find(item.title, item.ccli)
-            if match.status == CHOOSE:
-                known = [song for song in match.candidates if song.id == choices.get(item.song_id)]
-                if known:
-                    match = Match(MATCHED, known[0], match.candidates, tr('match.last_time'))
+            known = earlier_choice(pool, match, choices.get(item.song_id, (0, '')))
+            if known:
+                match = Match(MATCHED, known, match.candidates, tr('match.last_time'))
             rows.append(Row(SONG, item.title, match.status in (MATCHED, CHOOSE), item, match))
         else:
             rows.append(Row(HEADER if item.kind == HEADER else TEXT, item.title, bool(item.title), item))

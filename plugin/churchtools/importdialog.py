@@ -16,13 +16,15 @@ from .agenda import HEADER, SONG, TEXT, load_agenda, read_event, read_files
 from .client import ChurchTools, ChurchToolsError, NotFound
 from .files import prepare_presentation
 from .i18n import tr
-from .matching import CHOOSE, MATCHED, MISSING, SongPool, lyrics_text
+from .matching import CHOOSE, MATCHED, MISSING, Match, SongPool
 from .plan import PRESENTATION, RECURRING, add_recurring, make_plan, place_presentations
 from .recurringdialog import RecurringDialog
+from .songbox import SongBox, song_entries
 
 log = logging.getLogger(__name__)
 
 THREAD_NAME = 'churchtools'
+EMPTY_SLIDE, TEXT_SLIDE = 'empty', 'text'
 KINDS = {HEADER: 'kind.heading', TEXT: 'kind.text', SONG: 'kind.song', PRESENTATION: 'kind.presentation',
          RECURRING: 'kind.recurring'}
 # Each has its own shape too, because not everyone can tell the colors apart. Points are on a grid of 16 x 16.
@@ -76,6 +78,9 @@ class ImportDialog(QtWidgets.QDialog):
         self.settings = Registry().get('settings')
         self.client = None
         self.rows = []
+        self.songs = {}
+        self.song_entries = []
+        self.has_marker = True
         self.songs_off = False
         self.busy = False
         self.cancelled = False
@@ -226,9 +231,9 @@ class ImportDialog(QtWidgets.QDialog):
             self.settings.setValue('churchtools/marker', marker)
             if self.rows:
                 self.read_table()
-                rows, has_marker = place_presentations(self.rows, marker)
+                rows, self.has_marker = place_presentations(self.rows, marker)
                 self.show_rows(rows)
-                self.say_summary(has_marker)
+                self.say_summary()
 
     def on_recurring(self):
         if RecurringDialog(self).exec_() and self.rows:
@@ -254,12 +259,14 @@ class ImportDialog(QtWidgets.QDialog):
     def on_agenda(self, result):
         items, files = result
         songs = service.read_songs()
-        rows, has_marker = make_plan(items, files, SongPool(songs or []), self.marker_edit.text(), self.choices())
+        self.songs = {song.id: song for song in songs or []}
+        self.song_entries = song_entries(songs or [])
+        rows, self.has_marker = make_plan(items, files, SongPool(songs or []), self.marker_edit.text(), self.choices())
         self.songs_off = songs is None
         self.show_rows(add_recurring(rows, recurring.load()))
-        self.say_summary(has_marker)
+        self.say_summary()
 
-    def say_summary(self, has_marker):
+    def say_summary(self):
         rows, notes = self.rows, []
         if self.songs_off:
             notes.append(tr('status.songs_off'))
@@ -269,7 +276,7 @@ class ImportDialog(QtWidgets.QDialog):
             notes.append(tr('status.to_choose', count=count[CHOOSE]))
         if count[MISSING]:
             notes.append(tr('status.missing', count=count[MISSING]))
-        if not has_marker and any(row.kind == PRESENTATION for row in rows):
+        if not self.has_marker and any(row.kind == PRESENTATION for row in rows):
             notes.append(tr('status.no_marker', marker=self.marker_edit.text().strip()))
         self.say(' '.join(notes) or tr('status.ready'))
 
@@ -278,7 +285,9 @@ class ImportDialog(QtWidgets.QDialog):
             saved = self.settings.value('churchtools/choices')
             if isinstance(saved, str):  # OpenLP already decodes what looks like JSON
                 saved = json.loads(saved)
-            return {int(song): int(choice) for song, choice in saved.items()}
+            # Older versions of this add-on only saved the id.
+            pairs = {int(song): choice if isinstance(choice, list) else (choice, '') for song, choice in saved.items()}
+            return {song: (int(song_id), str(title)) for song, (song_id, title) in pairs.items()}
         except (TypeError, ValueError, AttributeError):
             return {}
 
@@ -291,6 +300,24 @@ class ImportDialog(QtWidgets.QDialog):
         self._update_buttons()
 
     def _show_row(self, number, row):
+        self._show_tick(number, row)
+        self.table.setItem(number, 1, QtWidgets.QTableWidgetItem('{}: {}'.format(tr(KINDS[row.kind]), row.title)))
+        target, note = '', ''
+        if row.match:
+            note = row.match.reason
+            box = self._song_box(row)
+            box.edited.connect(lambda: self.on_song_edited(number, row, box.chosen(), box.currentText()))
+            self.table.setCellWidget(number, 2, box)
+        elif row.kind == PRESENTATION:
+            target = tr('row.pdf')
+        elif row.kind == RECURRING:
+            target = recurring.plugin_title(row.element.plugin)
+        elif row.title:
+            self.table.setCellWidget(number, 2, self._slide_box(row))
+        self.table.setItem(number, 2, QtWidgets.QTableWidgetItem(target))
+        self._show_note(number, note, row.song_status)
+
+    def _show_tick(self, number, row):
         tick = QtWidgets.QTableWidgetItem()
         missing = row.kind == SONG and row.match.status == MISSING
         if missing or not row.title:
@@ -300,45 +327,40 @@ class ImportDialog(QtWidgets.QDialog):
             tick.setFlags(QtCore.Qt.ItemIsSelectable | QtCore.Qt.ItemIsEnabled | QtCore.Qt.ItemIsUserCheckable)
             tick.setCheckState(QtCore.Qt.Checked if row.ticked else QtCore.Qt.Unchecked)
         self.table.setItem(number, 0, tick)
-        self.table.setItem(number, 1, QtWidgets.QTableWidgetItem('{}: {}'.format(tr(KINDS[row.kind]), row.title)))
-        target, note = '', row.note
-        if row.kind == SONG:
-            note = row.match.reason
-            if row.match.candidates:
-                box = self._version_box(row)
-                box.currentIndexChanged.connect(
-                    lambda: self._show_status(number, MATCHED if box.currentData() else CHOOSE))
-                self.table.setCellWidget(number, 2, box)
-            elif row.match.song:
-                target = row.match.song.title
-        elif row.kind == PRESENTATION:
-            target = tr('row.pdf')
-        elif row.kind == RECURRING:
-            target = recurring.plugin_title(row.element.plugin)
-        elif row.title:
-            self.table.setCellWidget(number, 2, self._slide_box(row))
-        self.table.setItem(number, 2, QtWidgets.QTableWidgetItem(target))
-        note_cell = QtWidgets.QTableWidgetItem(note)
-        note_cell.setToolTip(note)  # it is often longer than the column
-        self.table.setItem(number, 3, note_cell)
-        if row.song_status:
-            self._show_status(number, row.song_status)
 
-    def _show_status(self, number, status):
-        self.table.item(number, 3).setIcon(status_icon(status))
+    def _show_note(self, number, note, status):
+        cell = QtWidgets.QTableWidgetItem(note)
+        cell.setToolTip(note)  # it is often longer than the column
+        if status:
+            cell.setIcon(status_icon(status))
+        self.table.setItem(number, 3, cell)
 
-    @staticmethod
-    def _version_box(row):
-        box = QtWidgets.QComboBox()
-        box.addItem(tr('row.choose'), None)
-        for song in row.match.candidates:
-            first_line = ' '.join(lyrics_text(song.lyrics).split())[:60]
-            box.addItem('{}  [{}]'.format(song.title, song.verse_order or tr('row.no_order')), song.id)
-            box.setItemData(box.count() - 1, 'CCLI {}\n{}...'.format(song.ccli or '-', first_line),
-                            QtCore.Qt.ToolTipRole)
-        if row.match.song:
-            box.setCurrentIndex(box.findData(row.match.song.id))
-        return box
+    def on_song_edited(self, number, row, chosen, text):
+        """The operator typed in the field of a song or picked an entry."""
+        candidates, song = row.match.candidates, self.songs.get(chosen)
+        if song:
+            row.match = Match(MATCHED, song, candidates, tr('match.by_hand'))
+        elif chosen:  # a slide instead of the song
+            row.match = Match(MISSING, None, candidates, tr('match.no_song'))
+            row.shows_title = chosen == TEXT_SLIDE
+        elif text or candidates or row.kind != SONG:
+            row.match = Match(CHOOSE, None, candidates, tr('row.choose'))
+        else:
+            row.match = Match(MISSING, None, candidates, tr('match.no_song'))
+        row.picked = bool(song)
+        row.ticked = True
+        self._show_tick(number, row)
+        self._show_note(number, row.match.reason, row.song_status)
+        self.say_summary()
+
+    def _song_box(self, row):
+        slides, selected = [], row.match.song.id if row.match.song else None
+        if row.kind != SONG:  # the agenda only names a song, so the row can also stay a slide
+            slides = [(tr('row.empty_slide'), EMPTY_SLIDE), (tr('row.text_slide'), TEXT_SLIDE)]
+            if row.match.status == MISSING:
+                selected = TEXT_SLIDE if row.shows_title else EMPTY_SLIDE
+        first = [row.match.song] if row.match.song and row.match.song not in row.match.candidates else []
+        return SongBox(self.song_entries, [song.id for song in row.match.candidates + first], slides, selected)
 
     @staticmethod
     def _slide_box(row):
@@ -353,13 +375,8 @@ class ImportDialog(QtWidgets.QDialog):
         for number, row in enumerate(self.rows):
             row.ticked = self.table.item(number, 0).checkState() == QtCore.Qt.Checked
             box = self.table.cellWidget(number, 2)
-            if box and row.kind != SONG:
+            if box and not row.match:
                 row.shows_title = box.currentData()
-            elif box:
-                chosen = box.currentData()
-                row.match = type(row.match)(
-                    MATCHED if chosen else CHOOSE, next((s for s in row.match.candidates if s.id == chosen), None),
-                    row.match.candidates, row.match.reason)
 
     def move_row(self, step):
         number = self.table.currentRow()
@@ -380,7 +397,7 @@ class ImportDialog(QtWidgets.QDialog):
         if not ticked:
             self.say(tr('status.nothing_ticked'))
             return
-        undecided = [row.title for row in ticked if row.kind == SONG and not row.match.song]
+        undecided = [row.title for row in ticked if row.song_status == CHOOSE]
         if undecided:
             self.say(tr('status.undecided', songs=', '.join(undecided)))
             return
@@ -439,8 +456,8 @@ class ImportDialog(QtWidgets.QDialog):
                     added = False
                 if not added:
                     left_out.append(row.title)
-                elif row.kind == SONG and row.match.candidates and row.item.song_id:
-                    choices[row.item.song_id] = row.match.song.id
+                elif row.picked and row.item.song_id:
+                    choices[row.item.song_id] = row.match.song.id, row.match.song.title
         finally:
             application.set_normal_cursor()
         self.settings.setValue('churchtools/choices', json.dumps(choices))
@@ -451,7 +468,7 @@ class ImportDialog(QtWidgets.QDialog):
 
     @staticmethod
     def _add(row, ready):
-        if row.kind == SONG:
+        if row.match and row.match.song:
             return service.add_song(row.match.song.id)
         if row.kind == PRESENTATION:
             return service.add_presentation(ready[row.file.id])

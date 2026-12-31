@@ -78,6 +78,7 @@ def _versions(songs):
 
 class SongPool:
     def __init__(self, songs):
+        self.songs = songs
         self._by_ccli = defaultdict(list)
         self._by_title = defaultdict(list)
         for song in songs:

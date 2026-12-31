@@ -51,9 +51,21 @@ class TestPlan(unittest.TestCase):
     def test_earlier_choice_is_used_only_while_it_fits(self):
         pool = SongPool([Song(1, 'Alpha', 'a'), Song(2, 'Alpha', 'b')])
         item = AgendaItem(SONG, 'Alpha', song_id=5)
-        for choices, status in (({5: 2}, MATCHED), ({5: 9}, CHOOSE), ({}, CHOOSE)):
+        for choices, status in (({5: (2, 'Alpha')}, MATCHED), ({5: (2, '')}, MATCHED), ({5: (9, 'Alpha')}, CHOOSE),
+                                ({}, CHOOSE)):
             with self.subTest(choices):
                 self.assertEqual(status, make_plan([item], [], pool, '', choices)[0][0].match.status)
+
+    def test_choice_by_hand_wins_while_the_song_has_its_title(self):
+        pool = SongPool([Song(1, 'Stille Nacht', 'a'), Song(2, 'Joy to the World', 'b')])
+        for title, choice, status, song_id in (
+                ('Silent Night', (1, 'Stille Nacht'), MATCHED, 1),
+                ('Joy to the World', (1, 'Stille Nacht'), MATCHED, 1),  # corrects a wrong match
+                ('Silent Night', (1, 'Deleted song'), MISSING, None),  # another song has its id now
+                ('Silent Night', (1, ''), MISSING, None)):
+            with self.subTest(title=title, choice=choice):
+                match = make_plan([AgendaItem(SONG, title, song_id=5)], [], pool, '', {5: choice})[0][0].match
+                self.assertEqual((status, song_id), (match.status, match.song and match.song.id))
 
 
 class TestMovingPresentations(unittest.TestCase):
@@ -88,7 +100,7 @@ class TestSongsWithoutALink(unittest.TestCase):
         self.assertEqual([(SONG, MATCHED), (SONG, MATCHED), (SONG, CHOOSE), (TEXT, MISSING), (TEXT, '')],
                          [(row.kind, row.song_status) for row in rows])
         self.assertIn('No song is linked', rows[0].match.reason)
-        self.assertTrue(rows[3].ticked and 'No song is linked' in rows[3].note and not rows[4].note)
+        self.assertTrue(rows[3].ticked and 'No song is linked' in rows[3].match.reason and not rows[4].match)
 
 
 class TestRecurring(unittest.TestCase):
